@@ -121,7 +121,7 @@ Run every command from the repository root on the login node.
 **1. Get the code and build the environments (once, ~15 min).**
 
 ```bash
-git clone https://github.com/vitgruib/verifai-acl-mixmatch.git atlas && cd atlas
+git clone https://github.com/ethancai858/verifai-acl-mixmatch.git atlas && cd atlas
 bash cluster/setup/clone.sh          # upstream repos at pinned commits + my patches
 bash cluster/setup/setup_jax.sh      # .venv-jax      (Part 1 Maze)
 bash cluster/setup/setup_kinetix.sh  # .venv-kinetix  (Part 2 Kinetix)

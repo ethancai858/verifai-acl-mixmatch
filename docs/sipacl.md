@@ -1,7 +1,7 @@
 # How this repo's ACL relates to SIPACL
 
 This is a re-implementation, not a fork. The only thing carried over from
-[SIPACL](https://github.com/vitgruib/SIPACL) is the ACL logic in
+[SIPACL](https://github.com/ethancai858/SIPACL) is the ACL logic in
 `Work/custom/custom_gym.py` (`MetaDriveEnv`). PPO is a standard CleanRL-style
 implementation (SIPACL's `Work/policy/ppo.py` was read only to see how `MetaDriveEnv` is
 driven). Samplers go through Scenic's own documented external-sampler API.

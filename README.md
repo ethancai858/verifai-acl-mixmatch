@@ -5,7 +5,7 @@ Requires Linux, NVIDIA GPUs (CUDA 12 driver), `python3.11`, `git` and ~30 GB of 
 ## Setup
 
 ```bash
-git clone https://github.com/vitgruib/verifai-acl-mixmatch.git atlas
+git clone https://github.com/ethancai858/verifai-acl-mixmatch.git atlas
 cd atlas
 bash run/install.sh       # clones the pinned JaxUED/SFL and builds the Python envs
 ```
