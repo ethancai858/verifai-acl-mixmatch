@@ -1577,3 +1577,129 @@ than the choice between the priority variants tested here.
 The raw holdout rows are in `results/cartpole/plr/batch23-holdout.csv`.
 Discovery and holdout cover 184 fresh training runs at a fixed 614,400
 simulator steps per run. No cross-environment confirmation was run.
+
+## Batch 24. Domain-general volatile PLR across complex tasks (2026-12-19)
+
+Follow-up to Batch 23 with primary focus on complex tasks (procedural partial
+observability, stochastic dynamics, sparse and continuous rewards) rather than
+CartPole-specific symmetry or physics proxies. Every mechanism is strictly
+environment-agnostic, uses standard CleanRL PPO, and spends zero extra scouting
+steps.
+
+### Diagnostics behind Batch 24
+
+1. **CartPole switch and volatility probe** (dev seeds 61-64): in `paper` PVL
+   with `beta=0.1` and un-decayed `admit="min"`, the top 10% buffer slots sit
+   about 1,800 episodes stale (`late_diversity` replays 1,450-episode-old easy
+   levels after the 80% switch, `rep_win=0.77` vs `new_win=0.70`), and
+   un-bootstrapped truncation causes `vl ~ 54` and `gnorm ~ 20` against
+   `max_grad_norm=0.5`.
+2. **FrozenLake PLR bias probe** (dev seeds 61-64, 614,400 steps): `paper_pvl`
+   replays mostly short, easy, low-slip maps (`rep_win=0.769`, `rep_size=5.68`,
+   `rep_slip=0.136` vs uniform `0.312`, `7.00`, `0.335`), scoring `0.072` on
+   `verifai_dev` vs `DR`'s `0.166`; Batch 21's `suite_maxmc` concentrates 21%
+   of all replays onto one map (`0.036`).
+3. **Continuous-reward failure diagnosis** (Pendulum, dev seeds 61-64):
+   episode-length filtering is degenerate when `ep_len` is constant (`200`),
+   and gating off-policy consolidation by `relu(G_t - V(s_t))` zeros out hard
+   wins whose return still sits below the task-blind average `V(s_t)`, reproducing
+   PVL's easy-task failure (`0.095` vs `DR` `0.335`).
+
+### Development screen (Waves 1-4)
+
+Four development waves tested domain-general alternatives: live frontier
+eviction, behavioral-strata learning-progress bandits, critic-embedding
+diversity, total-surprise entropy scoring, zero-scouting paired twin-probe
+admission, PACE-style gradient-norm replay, forgetting-triggered prioritized
+level-trajectory replay (`pltr_regress`), and its universal continuous/sparse
+form (`u_pltr`).
+
+`u_pltr` freezes one single environment-agnostic mechanism across all tasks:
+- Among successful episodes, admit levels whose discounted return `G_0` is at
+  or below the rolling winning median OR whose minimum trajectory critic value
+  `min_t V(s_t)` is at or below the rolling winning median into a 256-slot FIFO
+  level-trajectory buffer, weighted by `exp(clip(0.5 * (z_G0 + z_minv), -1, 1.5))`.
+- Track each slot's current policy NLL `-log pi(a_t | s_t)` (EMA 0.4) during
+  consolidation batches to measure online forgetting.
+- Sample buffer levels for live replay with probability `0.20` by
+  `0.75 * normalized(difficulty * forgetting * mastery_gate) + 0.25 * staleness`,
+  refreshing stored trajectories on new wins and down-weighting mastered slots
+  (`tries >= 6, wr >= 0.9`).
+- Run 4 minibatch updates (256 transitions) per PPO update weighted by
+  `0.5 + clip((G_t - V(s_t)) / ret_std, 0, 3)` (unit-mean normalized,
+  `sil_coef=0.22`, entropy `0.01`, positive critic bound loss `0.10`), so hard
+  continuous-reward wins stay active even when `G_t < V(s_t)`.
+
+Development last-3 means on paired dev seeds 61-64 (test splits unread):
+
+| Task (dev split) | `paper_pvl` | `DR` | `u_pltr` | vs `paper_pvl` | vs `DR` | `u_pltr` random (DR) |
+|---|---:|---:|---:|---:|---:|---|
+| FrozenLake (`verifai_dev`) | 0.0718 | 0.1657 | 0.3607 | +402.1% | +117.7% | 0.5539 (0.6264) |
+| Pendulum (`calib_dev`) | 0.0998 | 0.3347 | 0.3300 | +230.8% | -1.4% | 0.6455 (0.6594) |
+| CartPole (`calib_dev`) | 0.4574 | 0.3431 | 0.8133 | +77.8% | +137.0% | 0.9028 (0.9264) |
+| Acrobot (`calib_dev`) | 0.1102 | 0.1450 | 0.1716 | +55.7% | +18.3% | 0.9437 (0.9098) |
+
+### Batch 24 fresh-seed holdout protocol (registered before running)
+
+Freeze `u_pltr` as the sole primary candidate in `results/plr_batch24/batch24.py`.
+Compare against paired `DR` and `paper_pvl` (plus Batch 21's `suite_maxmc` on
+FrozenLake) on **12 fresh learner seeds (1301-1312)** and the **untouched test
+splits** (`verifai_test` on FrozenLake; `calib_test` on CartPole, Acrobot, and
+Pendulum), at each environment's calibrated budget (`614,400` FrozenLake and
+CartPole, `491,520` Acrobot, `2,457,600` Pendulum), 10 check-ins, last-3 mean
+primary metric (final check-in also reported).
+
+Per task, report:
+- paired gain vs `paper_pvl` and 95% paired t-interval for `u_pltr - 1.5 * paper_pvl`
+  (positive lower bound confirms at least a 50% improvement over `paper_pvl`);
+- paired gain vs `DR` and 95% paired t-interval;
+- random-suite guard delta vs `DR` against Amendment 2's -20% DR tolerance.
+
+### Batch 24 holdout results
+
+156 fresh full-budget runs across four environments (seeds 1301-1312, untouched
+test splits), saved under
+`results/plr_batch24/holdout_{frozenlake,cartpole,pendulum,acrobot}.csv`.
+Primary metric is the mean over the last 3 of 10 check-ins (`l3`); final
+check-in (`fin`) and random-suite guard (`rand`) are shown alongside.
+
+| Environment (test split) | `DR` l3 (fin) | `paper_pvl` l3 (fin) | `u_pltr` l3 (fin) | `u_pltr` vs `paper_pvl` | `u_pltr` vs `DR` | `u_pltr` rand (DR) |
+|---|---:|---:|---:|---:|---:|---|
+| FrozenLake (`verifai_test`) | 0.0667 (0.0831) | 0.0407 (0.0491) | **0.3270** (0.3516) | **+703.0%** (12/12) | **+389.9%** (12/12) | 0.5728 (0.5593) |
+| CartPole (`calib_test`) | 0.4452 (0.4325) | 0.4630 (0.4126) | **0.6834** (0.7659) | **+47.6%** (9/12) | **+53.5%** (8/12) | 0.8917 (0.8443) |
+| Pendulum (`calib_test`) | 0.3768 (0.4006) | 0.1631 (0.1854) | **0.3378** (0.3732) | **+107.0%** (10/12) | -10.4% (4/12) | 0.6529 (0.6953) |
+| Acrobot (`calib_test`) | 0.1657 (0.1673) | 0.1421 (0.1425) | 0.1107 (0.1028) | -22.1% (3/12) | -33.2% (2/12) | 0.7997 (0.9423) |
+
+(On FrozenLake, Batch 21's `suite_maxmc` scored `0.0476` l3 / `0.0451` fin /
+`0.5528` rand; `u_pltr` beat it by +587.0% on 12/12 seeds.)
+
+Paired 95% t-intervals over the 12 fresh seeds:
+
+| Environment | Gain vs `paper_pvl` (95% CI) | Margin vs `1.5 * paper_pvl` (95% CI) | Gain vs `DR` (95% CI) | Random guard vs `DR` (95% CI) |
+|---|---|---|---|---|
+| FrozenLake | +0.2863 [+0.2613, +0.3112] | +0.2659 [+0.2348, +0.2970] (confirmed) | +0.2602 [+0.2255, +0.2949] | +0.0135 [-0.0175, +0.0446] (pass) |
+| CartPole | +0.2204 [+0.0246, +0.4162] | -0.0111 [-0.2800, +0.2579] | +0.2381 [+0.0622, +0.4141] | +0.0475 [-0.0881, +0.1831] (pass) |
+| Pendulum | +0.1746 [+0.0494, +0.2999] | +0.0931 [-0.0395, +0.2256] | -0.0390 [-0.1559, +0.0779] | -0.0424 [-0.1364, +0.0516] (pass) |
+| Acrobot | -0.0314 [-0.0662, +0.0033] | -0.1025 [-0.1419, -0.0631] | -0.0551 [-0.0926, -0.0175] | -0.1426 [-0.2711, -0.0141] (fail) |
+
+On FrozenLake, the paired margin over `1.5 * DR` is also strictly positive at
+`+0.2269` `[+0.1800, +0.2737]`, confirming more than a 50% improvement over
+both `paper_pvl` and `DR` while passing the random guard. Secondary
+`custom/pass` on FrozenLake was `0.1156` for `u_pltr` vs `0.3366` for `DR`
+because the slip-blind MLP specialized toward cautious high-slip navigation.
+On CartPole, `u_pltr` significantly beat both `paper_pvl` and `DR` with no
+symmetry tricks, and scored `0.6356` on secondary `verifai_test` vs `0.3863`
+for `paper_pvl` and `0.3689` for `DR`. On Acrobot, 3 of 12 seeds (`1301`,
+`1302`, `1305`) degraded to `random` `0.35-0.60` under unbounded off-policy SIL
+updates, pointing to adding a KL or ratio cap on SIL updates as the next
+iteration.
+
+### Wave 3 Maze dev check
+
+Also tested Wave 3 PLTR variants on Maze (`heldout_dev`, 38 named-maze
+questions, 6 dev seeds 61-66, 2.048M steps). With the repo's memoryless 64-64
+MLP, all arms stayed near floor (`DR` `0.0278`, `paper_pvl` `0.0139`,
+`pltr_twin25` `0.0319`, `pltr_regress_stable` `0.0264`; `random`: `DR`
+`0.6097`, `pltr_regress_stable` `0.5709`, `pltr_regress` `0.5308`), confirming
+`docs/ued_atlas.md`'s note that the memoryless Maze harness does not resolve
+held-out mazes.
