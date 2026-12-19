@@ -1548,3 +1548,32 @@ control. Advance only late diversity to the twelve-seed holdout.
 The checkpoint-level rows are in `results/cartpole/plr/batch23-dev.csv` and
 the runnable experimental arms are in `results/cartpole/plr/batch23.py`.
 All rows come from the fast harness at source base `928bfd3`.
+
+### Batch 23. CartPole holdout result
+
+| Arm | Calibration test | Random | VerifAI test |
+|---|---:|---:|---:|
+| Standard PVL | 0.3554 | 0.8858 | 0.2862 |
+| Uniform domain randomization | 0.3814 | 0.8431 | 0.3238 |
+| Symmetric PPO, no replay | 0.4740 | 0.9616 | 0.3948 |
+| Late diversity PLR | 0.3897 | 0.9088 | 0.3238 |
+
+Late diversity's paired gain over standard PVL was 0.0344 (+9.7%
+relative), with a 95% interval from -0.1817 to +0.2504. It won 7 of 12
+pairs. The mean needed for a 50% gain was 0.5330. The interval for the
+paired margin over that target was [-0.4235, 0.1369]. The result misses
+the 50% target and does not establish a positive effect.
+
+Symmetric PPO without replay was the strongest holdout control. Its
+calibration scores were identical to late diversity's at every check-in
+through 80% of training for all twelve seeds. Their means at 80%,
+90% and 100% were 0.3882, 0.5250 and 0.5087 for symmetric PPO against
+0.3882, 0.5531 and 0.2278 for late diversity. Over the last three
+check-ins, the replay arm trailed the matched learner by 0.0843
+(paired 95% interval [-0.2267, 0.0582]). The last-checkpoint drop
+suggests that improving stability after replay begins matters more
+than the choice between the priority variants tested here.
+
+The raw holdout rows are in `results/cartpole/plr/batch23-holdout.csv`.
+Discovery and holdout cover 184 fresh training runs at a fixed 614,400
+simulator steps per run. No cross-environment confirmation was run.
