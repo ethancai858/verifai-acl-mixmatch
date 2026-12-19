@@ -1445,3 +1445,106 @@ originally planned. The reference agents are never scored, so training some of t
 changes only which DR agents the exam's failures come from, not how any scored method is
 compared; all 60 scored runs still train on one kind of machine. The scored runs, the exam recipe
 and the analysis are unchanged.
+
+## Batch 23. Divergent PLR screen against current PVL (2026-12-19)
+
+This is a single-task discovery screen for a 50% relative gain in CartPole's
+frozen calibration dev pass rate over paper-settings PVL. Uniform domain
+randomization is an additional control. Compare runs at 614,400 training
+steps, with no scouting or additional simulator calls. Average the last
+three of ten check-ins. Report the random section as a guard and VerifAI
+dev as a secondary score. Keep the test sections unread during discovery.
+
+Use the same eight learner seeds (61–68) in every arm. Four PLR experiments
+change different mechanisms:
+
+- Shorter rollouts with 32 parallel environments instead of 8 and the same
+  1,024 transitions and PPO settings per update.
+- Blocked replay, alternating 64 completed episodes' worth of fresh-only and
+  replay-only selection, keeping the original PVL scoring rule.
+- Thompson frontier replay, drawing a success probability from each level's
+  beta posterior and ranking levels by the draw's binary outcome variance.
+- Diversity replay, putting half the replay probability on distance in
+  normalized parameter space from the eight most recently visited slots.
+
+A candidate advances to an independent holdout only if it reaches 1.5 times
+the PVL mean, exceeds the DR mean, and holds random-suite pass rate within
+0.03 of DR in this screen. This pilot is too small to establish marginal
+gains. It leaves the cross-environment protocol and its A5 gates in place.
+
+Two additional mechanisms were registered while the first four arms were
+running, before inspecting their scores. Exact left/right symmetry averages
+actor logits under reflection and action exchange and averages the critic
+under reflection. Test it with both PVL and DR so an improvement from the
+learner can be distinguished from an improvement from replay. The start-state
+curriculum uses normal PVL and, with probability 0.5, selects the closest to the
+pole-angle limit from four generated starts whose first Euler angle update is
+still within the limit. Neither arm uses frozen evaluation states or simulation
+to propose training starts. Use the same comparison and promotion rules.
+
+A final combined arm was registered after examining four paired runs from
+the first screen. It combines the symmetric actor and critic with boundary
+starts and novelty-weighted replay. On half of fresh draws it generates eight
+uniform parameter vectors and chooses the lowest force-to-total-mass ratio,
+a simple proxy for control authority. The other draws remain uniform. Run
+the same learner and proposal policy with replay disabled as an attribution
+control. This uses parameter draws only and leaves the simulator budget fixed.
+
+Follow-up development screen. The 50% threshold is held fixed after the
+first wave. The combined arm reached 0.546 versus 0.375 for PVL, a 45.4%
+relative gain, and symmetric DR showed that the learner itself is a strong
+control. Test three lower-intensity replay variants on the same dev seeds:
+symmetric PPO with 25% diversity-ranked replay, the same learner with 25%
+uniform replay, and the combined arm with its replay probability reduced
+to 25%. All other settings, the evaluator, and advancement rule stay fixed.
+Uniform replay is a control and cannot qualify as a PLR method.
+
+Holdout follow-up (registered before grading test scores). Freeze the
+standard PVL, standard DR and symmetric DR controls. Compare on CartPole
+calib test using fresh paired learner seeds 1201–1212 and the same budget.
+Run any qualifying development PLR arm on these same seeds, with the best
+dev arm the sole primary candidate. Keep the holdout score file unread
+until the dev choice is frozen. Report the paired 95% interval for the
+candidate's pass rate minus 1.5 times the standard PVL rate. A positive
+point estimate reaches the observed target. A positive lower bound
+supports the claim that the gain is at least 50%. This is a narrow
+CartPole holdout, with no claim of A5 confirmation or cross-task transfer.
+
+The final development pass asks whether PLR can help after the symmetric
+policy first learns basic control. Two arms use uniform new tasks for the
+first 80% of simulator steps, then enable 50% replay. During warm-up they
+collect a buffer using the same scoring rule as in the replay phase. One
+ranks with PVL plus novelty and the other ranks by lowest episodic return.
+A third arm takes the novelty version and enables replay from the first
+update. These use the same eight dev seeds, simulator budget and threshold.
+
+Development choice frozen before reading holdout scores. Late diversity
+was the sole qualifying PLR arm. It scored 0.5703 against paper PVL's 0.3755
+(+51.9% relative), passed the random-suite guard, and won seven of eight
+paired seeds. The 95% interval for its margin above the 50% target crossed
+zero. Symmetric DR reached 0.5818 in development and remains a learner
+control. Advance only late diversity to the twelve-seed holdout.
+
+| CartPole development, eight seeds | Calibration pass | Random pass |
+|---|---:|---:|
+| Symmetric PPO, no replay | 0.582 | 0.956 |
+| Late diversity PLR | 0.570 | 0.971 |
+| Symmetry + boundary starts + low-authority tasks + diversity PLR | 0.546 | 0.946 |
+| Symmetric diversity PLR from the start | 0.521 | 0.971 |
+| Diversity PLR | 0.469 | 0.916 |
+| Combined learner and proposals, no replay | 0.451 | 0.924 |
+| Combined PLR at 25% replay | 0.444 | 0.951 |
+| Late failure-ranked PLR | 0.427 | 0.960 |
+| Symmetric diversity PLR at 25% replay | 0.401 | 0.958 |
+| Standard PVL | 0.375 | 0.866 |
+| Boundary starts + PVL | 0.375 | 0.863 |
+| Symmetric uniform replay at 25% | 0.366 | 0.955 |
+| Shorter rollouts + PVL | 0.350 | 0.852 |
+| Uniform domain randomization | 0.336 | 0.834 |
+| Blocked replay | 0.313 | 0.878 |
+| Thompson outcome frontier | 0.310 | 0.868 |
+| Symmetric PPO + standard PVL | 0.274 | 0.891 |
+
+The checkpoint-level rows are in `results/cartpole/plr/batch23-dev.csv` and
+the runnable experimental arms are in `results/cartpole/plr/batch23.py`.
+All rows come from the fast harness at source base `928bfd3`.
