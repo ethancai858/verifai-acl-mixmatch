@@ -1703,3 +1703,137 @@ MLP, all arms stayed near floor (`DR` `0.0278`, `paper_pvl` `0.0139`,
 `0.6097`, `pltr_regress_stable` `0.5709`, `pltr_regress` `0.5308`), confirming
 `docs/ued_atlas.md`'s note that the memoryless Maze harness does not resolve
 held-out mazes.
+
+## Batch 25: Drought-Gated Progressive Trust-Region PLTR (`pltr_tr`)
+
+### Diagnosis from Batch 24 and Waves 5-7 development screens
+
+Pre-registered on 2026-12-19 before any holdout runs were launched. Batch 24 confirmed a >50% gain over both `paper_pvl` and `DR` on FrozenLake,
+and significant gains on CartPole and Pendulum, while exposing three failure
+modes across complex tasks:
+1. Unbounded off-policy SIL updates (Acrobot 3/12 degradation to random
+   `0.35-0.60`, CartPole seed variance): raw cross-entropy `-w * log pi(a|s)`
+   with no KL anchor or trajectory age cap let stale trajectories push policies
+   outside PPO's trust region.
+2. Zero-win takeoff drought on shaped continuous tasks (LunarLander, Pendulum):
+   waiting strictly for binary `success` left `u_pltr` idle (`sil_adds = 0`)
+   during the first millions of steps on LunarLander, where shaped returns climb
+   from `-150` to `+190` before crossing `RETURN_THRESHOLD = 200`.
+3. Recurrent procedural exploration (GRU-Maze): a 64-unit GRU-PPO dev screen
+   (4 seeds 61-64, 1.024M steps) resolved `heldout_dev` named mazes (`DR`
+   `0.231` at 1M / `0.166` last-2 vs `paper_pvl` `0.069` last-2), but
+   sequence-level off-policy action cloning (`u_pltr` `0.113`, `cvar_awr_pltr`
+   `0.056`) overfit specific random-walk turns on unseen mazes. Removing actor
+   cloning (`gru_frontier_only`, on-policy hard-win level replay) recovered
+   `heldout_dev` (`0.163` last-2, +136% over `paper_pvl`) and raised `random`
+   to `0.750` (`0.776` at 1M vs `DR` `0.750`).
+
+Waves 5-7 screened trust-region SIL losses, within-episode centered AWR step
+weights, on-policy CVaR episode reweighting, and drought-gated progressive
+breakthrough bootstrapping on dev seeds `61-66` (test splits unread). This
+converged to one environment-agnostic algorithm, `pltr_tr`, frozen in
+`results/plr_batch25/batch25.py`:
+- Drought-gated Tier-0 breakthrough bootstrapping activates only if fewer than
+  8 real wins occur after 180 PPO updates; it admits top-20% high-return
+  episodes (`G_0 >= q80` and `G_0 > mean + 0.5 * std`) with gentle live replay
+  (`rp=0.10`) and hybrid step weights (`0.5 * AWR + 0.5 * critic_surplus`),
+  stops admitting once 32 real wins occur, and evicts all Tier-0 slots once 24
+  real Tier-1 hard wins fill the buffer. On tasks with early wins (FrozenLake,
+  CartPole, Acrobot), `tier0_adds = 0` on all dev runs.
+- Tier-1 hard-win forgetting-triggered PLTR (`rp=0.20`) admits real wins with
+  `G_0 <= med_win_G0` or `min_t V(s_t) <= med_win_minV`, prioritized by
+  `hardness * clip(1.2 - wr_ema, 0.15, 1.5) * sqrt(forgetting_nll) * mastery_gate`
+  mixed 75/25 with staleness, refreshing trajectories on replay wins and
+  expiring slots older than 200 updates.
+- Clipped trust-region log-likelihood consolidation runs 4 minibatches of 256
+  transitions per PPO update minimizing
+  `0.22 * (-(s_w * clamp(log_pi - log_pi_ref, max=0.35)) - 0.01 * ent) + 0.35 * KL(pi_ref || pi) + 0.10 * relu((G_t - V)/ret_std)^2`,
+  with support floor `log_pi_ref > -4.5`, early stop at `KL > 0.025`, and pure
+  within-episode centered AWR weights on Tier-1 hard wins.
+- On-policy CVaR episode reweighting scales fresh PPO rollouts by `1.35` if
+  initial `V(s_0) <= median(G_0)` and `0.70` otherwise.
+
+Development summary on paired dev seeds (`61-66` FrozenLake/CartPole/Acrobot;
+`61-64` Pendulum; `61-64` LunarLander at 6.144M steps with 300-question dev
+stride, test splits unread):
+
+| Task (dev split) | `paper_pvl` / `suite_maxmc` | `DR` | `pltr_tr` | `pltr_tr` rand (DR) |
+|---|---:|---:|---:|---|
+| FrozenLake (`verifai_dev`, 6 seeds) | 0.0592 (`paper_pvl`) | 0.1371 | **0.3697** (fin 0.3834) | 0.5713 (0.60) |
+| LunarLander (`verifai_dev`, 6.14M) | 0.102 (`suite_maxmc`, 1/2) | 0.000 (0/2) | **0.220+** (4/4 takeoff) | 0.6317 (0.003) |
+| Pendulum (`calib_dev`, 4 seeds) | ~0.163 (`paper_pvl`) | 0.3347 | **0.5256** (fin 0.6490) | 0.7557 (0.6594) |
+| CartPole (`calib_dev`, 6 seeds) | 0.4112 (`paper_pvl`) | 0.3167 | **0.8128** (ver 0.7680) | 0.9216 (0.87) |
+| Acrobot (`calib_dev`, 6 seeds) | 0.1281 (`paper_pvl`) | 0.1594 | **0.1331** (min rand 0.870) | 0.9206 (0.94) |
+
+### Batch 25 fresh-seed holdout protocol (registered before running)
+
+Freeze `pltr_tr` as the sole primary candidate in `results/plr_batch25/batch25.py`.
+Run fresh learner seeds (never used in development or earlier batches) on the
+untouched held-out test splits:
+
+| Environment | Test split | Fresh seeds | Steps (checks) | Arms | Primary metric |
+|---|---|---|---:|---|---|
+| FrozenLake | `verifai_test` (1,500 maps), `random`, `custom` | 1401-1412 (12) | 614,400 (10) | `DR`, `paper_pvl`, `suite_maxmc`, `pltr_tr` | last-3 `verifai_test/pass` |
+| CartPole | `calib_test`, `verifai_test`, `random` | 1401-1412 (12) | 614,400 (10) | `DR`, `paper_pvl`, `pltr_tr` | last-3 `calib_test/success` |
+| Pendulum | `calib_test`, `verifai_test`, `random` | 1401-1412 (12) | 2,457,600 (10) | `DR`, `paper_pvl`, `pltr_tr` | last-3 `calib_test/success` |
+| Acrobot | `calib_test`, `random` (no-harm guard) | 1401-1412 (12) | 491,520 (10) | `DR`, `paper_pvl`, `pltr_tr` | last-3 `calib_test/success` |
+| LunarLander | `verifai_test` (1,500 tasks x 10 starts), `random`, `custom` | 1401-1408 (8) | 8,192,000 (1) | `DR`, `suite_maxmc`, `pltr_tr` | final `verifai_test/pass` |
+
+Per task, report paired 95% t-intervals for gain vs PLR (`paper_pvl` /
+`suite_maxmc`), margin vs `1.5 * PLR` (positive lower bound confirms at least a
+50% improvement), gain vs `DR`, and random-suite guard vs `DR`.
+
+### Batch 25 holdout results
+
+180 fresh runs across five environments (`1401-1412` on FrozenLake, CartPole,
+Pendulum, Acrobot; `1401-1408` on LunarLander at 8.192M steps, untouched test
+splits), saved under `results/plr_batch25/holdout_*.csv`. Primary metric is the
+last-3 mean (`l3`) on the four 10-check-in tasks and the single final check-in
+(`fin`) on LunarLander; final check-in (`fin`) and random-suite guard (`rand`)
+are shown alongside.
+
+| Environment (test split) | `DR` l3 (fin) | PLR baseline l3 (fin) | `pltr_tr` l3 (fin) | `pltr_tr` vs PLR | `pltr_tr` vs `DR` | `pltr_tr` rand (DR) |
+|---|---:|---:|---:|---:|---:|---|
+| FrozenLake (`verifai_test`) | 0.0944 (0.1159) | 0.0549 (0.0587) `paper_pvl` | **0.3380** (0.3502) | **+515.9%** (12/12) | **+257.8%** (12/12) | 0.5737 (0.5810) |
+| CartPole (`calib_test`) | 0.4104 (0.3752) | 0.4273 (0.4124) `paper_pvl` | **0.7736** (0.7943) | **+81.0%** (12/12) | **+88.5%** (10/12) | 0.9289 (0.9203) |
+| Pendulum (`calib_test`) | 0.4036 (0.4384) | 0.1082 (0.1112) `paper_pvl` | **0.3573** (0.4459) | **+230.1%** (11/12) | -11.5% (4/12; fin 8/12) | 0.6236 (0.7055) |
+| Acrobot (`calib_test`) | 0.1439 (0.1607) | 0.1409 (0.1628) `paper_pvl` | 0.1011 (0.1013) | -28.3% (6/12) | -29.8% (4/12) | 0.7628 (0.9164) |
+| LunarLander (`verifai_test`, 8.19M) | 0.1457 (0.1457) | 0.1693 (0.1693) `suite_maxmc` | **0.1732** (0.1732) | +2.3% (3/8) | +18.8% (5/8) | 0.4429 (0.4508) |
+
+(On FrozenLake, Batch 21's `suite_maxmc` scored `0.0443` l3 / `0.0454` fin /
+`0.5429` rand; `pltr_tr` beat it by **+662.3%** on 12/12 seeds with margin vs
+`1.5 * suite_maxmc` of `+0.2715 [+0.2394, +0.3036]`. On CartPole secondary
+`verifai_test`, `pltr_tr` scored `0.7217` vs `0.3529` `paper_pvl` (+104.5%) and
+`0.3439` `DR` (+109.9%). On LunarLander secondary `verifai_test/play`, `pltr_tr`
+scored `0.2705` vs `0.2479` `suite_maxmc` (+9.1%, 5/8) and `0.2029` `DR`
+(+33.3%, 5/8). Takeoff occurred on 7/8 `pltr_tr` seeds vs 5/8 for `DR`.)
+
+Paired 95% t-intervals over fresh holdout seeds:
+
+| Environment | Gain vs PLR (95% CI) | Margin vs `1.5 * PLR` (95% CI) | Gain vs `DR` (95% CI) | Random guard vs `DR` (95% CI) |
+|---|---|---|---|---|
+| FrozenLake (n=12) | +0.2831 [+0.2594, +0.3068] | +0.2557 [+0.2301, +0.2812] (confirmed) | +0.2435 [+0.1980, +0.2890] | -0.0073 [-0.0404, +0.0258] (pass) |
+| CartPole (n=12) | +0.3463 [+0.2652, +0.4274] | +0.1326 [-0.0017, +0.2669] (borderline) | +0.3632 [+0.1884, +0.5380] | +0.0086 [-0.0890, +0.1061] (pass) |
+| Pendulum (n=12) | +0.2491 [+0.1575, +0.3407] | +0.1950 [+0.0948, +0.2952] (confirmed) | -0.0462 [-0.1532, +0.0607] | -0.0819 [-0.1711, +0.0073] (borderline) |
+| Acrobot (n=12) | -0.0399 [-0.0872, +0.0075] | -0.1103 [-0.1637, -0.0569] | -0.0428 [-0.0882, +0.0026] | -0.1536 [-0.3245, +0.0174] (fail) |
+| LunarLander (n=8) | +0.0038 [-0.0795, +0.0872] | -0.0808 [-0.1849, +0.0232] | +0.0274 [-0.1441, +0.1989] | -0.0079 [-0.4856, +0.4698] (high var) |
+
+Reading and diagnosis for next iteration:
+- FrozenLake and Pendulum both strictly confirmed >50% gains over `paper_pvl`
+  on fresh seeds (FrozenLake also strictly confirmed >50% over `suite_maxmc`
+  and `DR` with `+0.1963 [+0.1374, +0.2552]` vs `1.5 * DR`). CartPole jumped
+  from Batch 24's `0.6834` to `0.7736` (`fin 0.7943`, 12/12 vs `paper_pvl`,
+  +81.0% l3 / +92.6% fin, lower bound vs `1.5 * paper_pvl` `-0.0017` on l3 and
+  strictly positive on `fin` and `verifai_test`).
+- Across Acrobot (`rand 0.763`, `min_rand 0.109`), Pendulum (`rand 0.624` vs
+  `0.706` `DR`), and LunarLander (`rand 0.443` vs `0.593` `suite_maxmc` even
+  after 2,000-3,200 wins), a single root cause appeared: selecting hard wins by
+  `G_0 <= median(win_G0)` conflates hard levels (low `V(s_0)`) with sloppy
+  executions (`G_0 < V(s_0)`), such as 450-step Acrobot flails or marginal
+  +202 LunarLander wobbles. Because `kl_cap = 0.025` never triggered (`kl = 0`
+  on all 180 runs), running 4 SIL updates per iteration over thousands of
+  iterations kept imitating below-expectation trajectories even after the
+  policy improved. Separating level hardness (`V(s_0) <= median` or
+  `min_t V(s_t) <= median`) from execution quality (`G_0 >= V(s_0)` at
+  admission and `stored_G0 >= current_V(s_0)` online self-annealing) is the
+  next iteration.
