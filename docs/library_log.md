@@ -1837,3 +1837,107 @@ Reading and diagnosis for next iteration:
   `min_t V(s_t) <= median`) from execution quality (`G_0 >= V(s_0)` at
   admission and `stored_G0 >= current_V(s_0)` online self-annealing) is the
   next iteration.
+
+## Batch 26: Need-Gated Pure-minV Self-Annealing PLTR (`pltr_v3`)
+
+### Waves 8-11 development screens
+
+Pre-registered on 2026-12-20 before launching Batch 26 holdout runs. Waves 8-9 tested separating state-level difficulty from sloppy executions on
+dev seeds `61-68` (test splits unread):
+- Wave 8 (`hero_pltr` / `hero_anneal_pltr`, admitting by `G_0 - min_t V(s_t)`
+  plus `G_0 >= q30`) fixed Acrobot (`0.1543`, `fin 0.1690`, `rand 0.9251`, zero
+  degraded seeds), but `G_0 >= q30` discarded long-path high-slip FrozenLake
+  maps (`0.094-0.205`).
+- Wave 9 isolated pure state-difficulty admission (`min_t V(s_t) <= median`,
+  with neither `G_0 <= median` flail bias nor `G_0 >= q30` long-path rejection)
+  combined with a 32-slot warmup diversity gate before SIL begins, mastered-slot
+  SIL muting (`wr_ema >= 0.72` -> `0.05` weight when `tries >= 3`), win-rate
+  self-annealing of `sil_coef` above `global_win_ema = 0.45`, and strict
+  return-preserving replay refresh (`g0 >= best_g0 - 0.03 * |best_g0|`).
+- Waves 10-11 also explored adaptive takeoff-to-ZPD frontier replay and
+  scale-invariant value loss on LunarLander (`seeds 61-64`). High replay
+  (`rp=0.65`) locked onto easy levels on 3/4 seeds while the seed that crossed
+  into 80% fresh + 20% ZPD frontier replay hit `verifai_dev 0.337, rand 0.847`.
+  SIL sunset at `win_ema >= 0.40` (`sunset_40`) lifted 3/4 LunarLander dev seeds
+  above `minv_need` (`ver 0.157-0.270`, `rand 0.457-0.753`) but remained
+  comparable to `suite_maxmc` (`0.189` mean on `61-64`), so LunarLander is not
+  claimed as a >= 50% improvement yet.
+
+Wave 9 `minv_need` (frozen as `pltr_v3` in `results/plr_batch26/batch26.py`)
+dev summary on paired dev seeds (`61-66` FrozenLake/CartPole; `61-68` Acrobot;
+`61-64` Pendulum; test splits unread):
+
+| Task (dev split) | `paper_pvl` | `DR` | `pltr_v3` | `pltr_v3` rand (DR) |
+|---|---:|---:|---:|---|
+| FrozenLake (`verifai_dev`, 6 seeds) | 0.0592 | 0.1371 | **0.3422** (fin 0.3579) | 0.5887 (0.58) |
+| CartPole (`calib_dev`, 6 seeds) | 0.4112 | 0.3167 | **0.7938** (fin 0.8168) | 0.9364 (0.87) |
+| Pendulum (`calib_dev`, 4 seeds) | ~0.163 | 0.3347 | **0.3861** (fin 0.3988) | 0.6711 (0.6594) |
+| Acrobot (`calib_dev`, 8 seeds) | 0.1281 | 0.1594 | **0.1414** (fin 0.1477) | 0.9137 (0.94) |
+
+### Batch 26 fresh-seed holdout protocol (registered before running)
+
+Freeze `pltr_v3` as the sole candidate in `results/plr_batch26/batch26.py` and
+evaluate on **12 fresh learner seeds (`1501-1512`)** and untouched held-out
+test splits (`verifai_test` full 1,500 maps on FrozenLake; `calib_test` on
+CartPole, Pendulum, Acrobot), 10 check-ins, last-3 mean primary metric:
+
+| Environment | Test split | Fresh seeds | Steps (checks) | Arms | Primary metric |
+|---|---|---|---:|---|---|
+| FrozenLake | `verifai_test` (1,500 maps), `random`, `custom` | 1501-1512 (12) | 614,400 (10) | `DR`, `paper_pvl`, `suite_maxmc`, `pltr_v3` | last-3 `verifai_test/pass` |
+| CartPole | `calib_test`, `verifai_test`, `random` | 1501-1512 (12) | 614,400 (10) | `DR`, `paper_pvl`, `pltr_v3` | last-3 `calib_test/success` |
+| Pendulum | `calib_test`, `verifai_test`, `random` | 1501-1512 (12) | 2,457,600 (10) | `DR`, `paper_pvl`, `pltr_v3` | last-3 `calib_test/success` |
+| Acrobot | `calib_test`, `random` (no-harm guard) | 1501-1512 (12) | 491,520 (10) | `DR`, `paper_pvl`, `pltr_v3` | last-3 `calib_test/success` |
+
+Goal: confirm >50% gains over `paper_pvl` (and `suite_maxmc` / `DR` where
+applicable) while passing the random-suite guard on all four benchmarks
+including Acrobot.
+
+### Batch 26 holdout results
+
+156 fresh full-budget runs across four environments (seeds `1501-1512`,
+untouched test splits), saved under
+`results/plr_batch26/holdout_{frozenlake,cartpole,pendulum,acrobot}.csv`.
+Primary metric is the mean over the last 3 of 10 check-ins (`l3`); final
+check-in (`fin`) and random-suite guard (`rand`) are shown alongside.
+
+| Environment (test split) | `DR` l3 (fin) | `paper_pvl` l3 (fin) | `pltr_v3` l3 (fin) | `pltr_v3` vs `paper_pvl` | `pltr_v3` vs `DR` | `pltr_v3` rand (DR) |
+|---|---:|---:|---:|---:|---:|---|
+| FrozenLake (`verifai_test`) | 0.0708 (0.0852) | 0.0433 (0.0418) | **0.2824** (0.3119) | **+552.3%** (12/12) | **+299.0%** (12/12) | **0.6073** (0.5589) |
+| CartPole (`calib_test`) | 0.4016 (0.3008) | 0.4301 (0.5148) | **0.7405** (0.7936) | **+72.2%** (12/12) | **+84.4%** (12/12) | **0.9241** (0.8552) |
+| Pendulum (`calib_test`) | 0.3787 (0.4007) | 0.1494 (0.1703) | **0.3781** (0.3808) | **+153.2%** (10/12) | -0.1% (6/12) | 0.6473 (0.6854) |
+| Acrobot (`calib_test`) | 0.1561 (0.1622) | 0.1311 (0.1297) | **0.1361** (0.1422) | +3.7% (5/12) | -12.8% (3/12) | **0.9155** (0.9340) |
+
+(On FrozenLake, Batch 21's `suite_maxmc` scored `0.0476` l3 / `0.0461` fin /
+`0.5476` rand; `pltr_v3` beat it by **+493.4%** on 12/12 seeds with margin vs
+`1.5 * suite_maxmc` of `+0.2111 [+0.1534, +0.2688]`. On CartPole secondary
+`verifai_test`, `pltr_v3` scored `0.6780` vs `0.3590` `paper_pvl` (+88.9%) and
+`0.3369` `DR` (+101.2%).)
+
+Paired 95% t-intervals over the 12 fresh seeds (`1501-1512`):
+
+| Environment | Gain vs `paper_pvl` (95% CI) | Margin vs `1.5 * paper_pvl` (95% CI) | Gain vs `DR` (95% CI) | Random guard vs `DR` (95% CI) |
+|---|---|---|---|---|
+| FrozenLake | +0.2391 [+0.1799, +0.2983] | +0.2175 [+0.1593, +0.2757] (confirmed) | +0.2116 [+0.1523, +0.2710] | +0.0484 [+0.0173, +0.0796] (pass) |
+| CartPole | +0.3104 [+0.1634, +0.4573] | +0.0953 [-0.1004, +0.2910] | +0.3389 [+0.1951, +0.4828] | +0.0689 [-0.0843, +0.2221] (pass) |
+| Pendulum | +0.2288 [+0.1232, +0.3343] | +0.1541 [+0.0479, +0.2603] (confirmed) | -0.0005 [-0.1433, +0.1422] | -0.0381 [-0.1412, +0.0651] (pass) |
+| Acrobot | +0.0049 [-0.0259, +0.0357] | -0.0607 [-0.0986, -0.0227] | -0.0201 [-0.0462, +0.0061] | -0.0185 [-0.0359, -0.0011] (pass) |
+
+Summary of Batch 26:
+- `pltr_v3` is the first environment-agnostic algorithm in this log to pass all
+  four random-suite guards on fresh holdout seeds (including Acrobot, where
+  `min_rand = 0.8350` vs `0.8328` for `paper_pvl` and zero seeds degraded).
+- FrozenLake strictly confirmed >50% gains over `paper_pvl` (+552.3%),
+  `suite_maxmc` (+493.4%), and `DR` (+299.0%, margin vs `1.5 * DR` of
+  `+0.1763 [+0.1108, +0.2417]`), while also statistically outperforming `DR`
+  on the uniform `random` suite (`+0.0484 [+0.0173, +0.0796]`).
+- Pendulum strictly confirmed >50% over `paper_pvl` (+153.2%,
+  `[+0.0479, +0.2603]` vs `1.5 * paper_pvl`) while matching `DR` (`-0.0005`).
+- CartPole beat both `paper_pvl` (+72.2%) and `DR` (+84.4%) on 12/12 fresh
+  seeds with zero symmetry hacks, and `random` rose by `+0.0689`.
+- Remaining open problem for complex tasks: on LunarLander (hidden directional
+  wind) and recurrent GRU-Maze (hidden corridor layouts), off-policy action
+  cloning after takeoff causes action-conflict drift across hidden parameters;
+  Wave 10b's SIL sunset into empirical ZPD frontier replay (`p_hat * (1 - p_hat)^2`)
+  mitigated this on dev (`ver 0.157-0.270`, `rand 0.457-0.753`), but has not
+  yet delivered a confirmed >= 50% heldout gain over `suite_maxmc` on
+  LunarLander.
