@@ -1941,3 +1941,140 @@ Summary of Batch 26:
   mitigated this on dev (`ver 0.157-0.270`, `rand 0.457-0.753`), but has not
   yet delivered a confirmed >= 50% heldout gain over `suite_maxmc` on
   LunarLander.
+
+## Batch 27 (registered 2026-12-21, before holdout): Stratified Rollout Self-Annealing MaxMC (`strat_decay_maxmc`) on LunarLander
+
+**Motivation.** Batch 26 confirmed `pltr_v3` across all four observable-state
+tasks, passing all four random guards and exceeding +50% on FrozenLake (+552%
+vs `paper_pvl`, +493% vs `suite_maxmc`, +299% vs `DR`), Pendulum (+153% vs
+`paper_pvl`), and CartPole (+72% vs `paper_pvl`, +84% vs `DR`). However, on
+hidden-parameter complex tasks where the optimal action depends on unobserved
+wind gusts (LunarLander) or unseen wall layouts (13x13 recurrent GRU-Maze),
+off-policy actor cloning (SIL) causes cross-task action conflict.
+
+We ran dev Waves 11-17 on LunarLander (11.264M steps, paired dev seeds `61-64`,
+stride-5 `verifai_dev` 300 questions, `verifai_test` unread) and GRU-Maze
+(2.048M steps, 64-unit GRU-PPO, `heldout_dev` unread test split), testing pure
+on-policy, zero-scouting, zero-actor-cloning volatile-PLR methods under
+identical PPO:
+
+- **Dev findings on LunarLander (11.264M steps, paired dev seeds `61-64`):**
+  - Critic-loss return-variance normalization (Wave 11) slowed critic
+    convergence (`0.00-0.02`) and was dropped.
+  - Self-annealing failure-weighted MaxMC (`decay_maxmc`, Wave 12 at 8.192M
+    and Wave 16 at 11.264M) kept pure `suite_maxmc` during takeoff
+    (`win_ema < 0.20`, `rp = 0.80`) and annealed `rp -> 0.25` with
+    failure-weighted regret `(1.15 - wr_ema)` and mastered/hopeless muting once
+    `win_ema >= 0.20`. At 11.264M, `decay_maxmc` reached `verifai_dev/pass =
+    0.2217`, `rand = 0.6167` vs `suite_maxmc` `0.1408 / 0.4408` (+57.4%) and
+    `DR` `0.2133 / 0.5992`, with 3/4 seeds at `0.260-0.310` and 1/4 stalling
+    after a late dip (`0.017`). Removing the `win_ema < 0.20` pure-MaxMC
+    takeoff gate (Wave 14b/15) broke takeoff on 2/4 seeds, proving that
+    unmuted anchor replay during takeoff is essential.
+  - Peak-triggered homeostatic mode switching (`homeo_maxmc`, Wave 16) fired
+    too frequently on EMA noise (`ver = 0.1692`, `rand = 0.5483`).
+  - **Deterministic Rollout Stratification (`strat_decay_maxmc`, Wave 17):**
+    Instead of independent coin-flip replay across the `K = 8` parallel envs
+    (which produces all-crash or all-easy rollouts that destabilize PPO
+    advantage normalization), partition the parallel workers by role:
+    1. `k = 0` (`12.5%`): Proven-Solvable Anchor (`wins >= 2`, ranked by
+       `maxmc * (0.25 + wr_ema)` once `win_ema >= 0.20`; pure MaxMC during
+       takeoff). Guarantees positive landing contrast in every PPO update.
+    2. `k = 1, 2` (`25.0%`): Failure-Weighted Hard Frontier (`maxmc *
+       clip(1.15 - wr_ema, 0.15, 1.15)`, muting hopeless `tries >= 6, wins == 0`
+       to `0.05x` and mastered `tries >= 6, wr >= 0.92` to `0.08x`).
+    3. `k = 3, 4, 5` (`37.5%`): Takeoff-ramp workers that draw pure MaxMC when
+       `win_ema < 0.20` and anneal smoothly to fresh uniform draws over
+       `win_ema in [0.20, 0.55]` (EMA `alpha = 0.02`).
+    4. `k = 6, 7` (`25.0%`): Always-fresh uniform workers (unbiased
+       `global_win_ema` tracking). Post-takeoff steady state is `62.5%` fresh
+       uniform, `25.0%` hard frontier, and `12.5%` solvable anchor on every
+       rollout.
+
+Paired LunarLander dev summary (`seeds 61-64`, 11.264M steps, stride-5
+`verifai_dev`):
+
+| Arm | `verifai_dev/pass` (per seed) | `verifai_dev/play` | `random/pass` (min) | `custom/pass` |
+|---|---:|---:|---:|---:|
+| `suite_maxmc` (Batch 21 PLR) | 0.1408 `[0.190, 0.020, 0.223, 0.130]` | 0.2008 | 0.4408 (0.043) | 0.2500 |
+| `DR` | 0.2133 `[0.227, 0.333, 0.050, 0.243]` | 0.2864 | 0.5992 (0.210) | 0.3611 |
+| `decay_maxmc` | 0.2217 `[0.017, 0.310, 0.300, 0.260]` | 0.2843 | 0.6167 (0.057) | 0.2500 |
+| **`strat_decay_maxmc`** | **0.2750** `[0.380, 0.220, 0.277, 0.223]` | **0.3245** | **0.7508** (**0.663**) | **0.3889** |
+
+`strat_decay_maxmc` beat `suite_maxmc` by **+95.3%** on `verifai_dev/pass`
+(4/4 seeds), **+61.6%** on `verifai_dev/play` (4/4 seeds), and **+70.3%** on
+`random/pass` (4/4 seeds), while beating `DR` by +28.9% on `verifai_dev/pass`
+and +25.3% on `random/pass` with 4/4 takeoff (`min_rand = 0.663`).
+
+- **Dev findings on GRU-Maze (2.048M steps, paired dev seeds `61-64`,
+  `heldout_dev`):**
+  - Applying the same `62.5%` fresh / `25.0%` hard-frontier (`-min_V`,
+    verified-solvable, `max_tries = 3`) / `12.5%` solvable-anchor
+    stratification (`strat_hs_plr`) beat both `paper_pvl` (`0.1313` l3 /
+    `0.1875` fin -> **`0.2708` l3 / `0.3625` fin**, +106% l3 / +93% fin) and
+    `DR` (`0.2583` l3 / `0.2938` fin), and topped `random/success` at `0.8542`
+    vs `0.8269` `DR`.
+  - However, testing Batch 21's `suite_maxmc` (`rp = 0.80`, raw MaxMC) on
+    GRU-Maze revealed it already reached `0.3875` l3 / `0.4375` fin (`rand
+    0.8271`), outperforming `strat_hs_plr` and `frac_maxmc_hard` (`0.1875`
+    fin, where evicting mastered slots starved positive signal). GRU-Maze is
+    therefore not yet frozen for holdout.
+
+### Batch 27 fresh-seed holdout protocol (registered before running)
+
+Freeze `strat_decay_maxmc` in `results/plr_batch27/batch27.py` and evaluate on
+**8 fresh learner seeds (`1601-1608`)** on LunarLander at `11,264,000` steps
+(`checks = 1`), grading against the **full untouched `verifai_test` split
+(1,500 questions x 10 starts = 15,000 plays per agent)**, plus `random` (300
+questions x 10 starts) and `custom` (9 cases x 10 starts).
+
+| Environment | Test split | Fresh seeds | Steps (checks) | Arms | Primary metric |
+|---|---|---|---:|---|---|
+| LunarLander | `verifai_test` (1,500 questions), `random`, `custom` | 1601-1608 (8) | 11,264,000 (1) | `DR`, `suite_maxmc`, `strat_decay_maxmc` | terminal `verifai_test/pass` |
+
+Secondary reported metrics: `verifai_test/play`, `random/pass`, `custom/pass`,
+and paired 95% t-intervals against `suite_maxmc`, `1.5 * suite_maxmc`, and
+`DR`. Goal: test whether `strat_decay_maxmc`'s +95% dev gain over
+`suite_maxmc` and +29% gain over `DR` replicates on fresh seeds and the full
+untouched test exam.
+
+### Batch 27 holdout results
+
+24 fresh full-budget LunarLander runs (seeds `1601-1608`, 11,264,000 steps,
+full 1,500-question `verifai_test`, 300-question `random`, 9-question
+`custom`), saved in `results/plr_batch27/holdout_lunarlander.csv`.
+
+| Arm | `verifai_test/pass` (per seed) | `verifai_test/play` | `random/pass` | `custom/pass` | Takeoff (`rand >= 0.20`) | Takeoff-only `verifai_test/pass` (`rand`) |
+|---|---:|---:|---:|---:|---:|---|
+| `DR` | 0.1281 `[0.251, 0.200, 0.332, 0.000, 0.230, 0.006, 0.002, 0.004]` | 0.2050 | 0.3958 | 0.2778 | 4/8 | 0.2532 (0.7858) |
+| `suite_maxmc` | 0.0758 `[0.010, 0.004, 0.155, 0.016, 0.003, 0.002, 0.210, 0.207]` | 0.1625 | 0.2633 | 0.0972 | 3/8 | 0.1904 (0.6556) |
+| **`strat_decay_maxmc`** | **0.1382** `[0.005, 0.000, 0.453, 0.000, 0.377, 0.270, 0.001, 0.000]` | 0.1922 | 0.3287 | 0.1806 | 3/8 | **0.3667** (**0.8656**) |
+
+Paired 95% t-intervals on `verifai_test/pass` (`n = 8`):
+
+| Comparison | Mean diff (95% CI) | Relative | Paired wins |
+|---|---|---:|---:|
+| `strat_decay_maxmc` vs `suite_maxmc` | +0.0623 [-0.1263, +0.2509] | +82.2% | 3/8 |
+| `strat_decay_maxmc` vs `1.5 * suite_maxmc` | +0.0244 [-0.1874, +0.2363] | +82.2% | 3/8 |
+| `strat_decay_maxmc` vs `DR` | +0.0101 [-0.1332, +0.1534] | +7.9% | 3/8 |
+| `suite_maxmc` vs `DR` | -0.0523 [-0.2077, +0.1032] | -40.8% | 3/8 |
+
+Summary and diagnosis of Batch 27:
+- Although `strat_decay_maxmc` posted the highest mean `verifai_test/pass`
+  (`0.1382`, +82.2% over `suite_maxmc`, +7.9% over `DR`), no >50% gain is
+  confirmed because the paired 95% CI crosses zero (`[-0.126, +0.251]`), with
+  only 3/8 seeds taking off at 11.264M (same as `suite_maxmc` 3/8, vs `DR`
+  4/8).
+- All 5 stalled `strat_decay_maxmc` seeds never crossed `win_ema = 0.20`
+  (`wema = 0.040-0.190`), remaining trapped in the early 75% pure-MaxMC
+  low-gravity hover optimum before the stratified curriculum turned on. On the
+  3 seeds that did cross `win_ema = 0.20`, `strat_decay_maxmc` reached
+  `0.453`, `0.377`, and `0.270` on the full 1,500-question `verifai_test`
+  (`mean = 0.3667`, `rand = 0.8656`), vs `0.2532` (`rand = 0.7858`) for
+  taking-off `DR` seeds and `0.1904` (`rand = 0.6556`) for taking-off
+  `suite_maxmc` seeds.
+- Combining Batch 25's drought-gated clipped trust-region SIL takeoff engine
+  (7/8 LunarLander takeoff in 8.192M steps) with a strict SIL sunset into
+  `strat_decay_maxmc` once `win_ema >= 0.20` is the direct fix: seeds cross
+  takeoff reliably and then switch to pure on-policy stratified curriculum
+  without off-policy wind conflict.
