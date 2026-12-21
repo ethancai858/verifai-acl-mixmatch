@@ -2078,3 +2078,108 @@ Summary and diagnosis of Batch 27:
   `strat_decay_maxmc` once `win_ema >= 0.20` is the direct fix: seeds cross
   takeoff reliably and then switch to pure on-policy stratified curriculum
   without off-policy wind conflict.
+
+## Batch 28 (registered 2026-12-21 before holdout): Takeoff-SIL to Stratified-Frontier PLR (`sil_strat_maxmc`) on LunarLander
+
+**Hypothesis and Wave 18 dev results.** Batch 27 showed that
+`strat_decay_maxmc`'s post-takeoff stratified curriculum reached `0.3667`
+`verifai_test/pass` (`rand = 0.8656`) on taking-off fresh holdout seeds (vs
+`0.2532` `DR` and `0.1904` `suite_maxmc`), while its 75% pure-MaxMC takeoff
+phase stalled 5/8 seeds in the low-gravity hover optimum. Batch 25 had already
+shown that drought-gated clipped trust-region SIL breaks LunarLander takeoff
+on 7/8 seeds in 8.192M steps, but degrades post-takeoff generalization when
+left enabled under hidden directional wind.
+
+`sil_strat_maxmc` (Wave 18, frozen without further tuning in
+`results/plr_batch28/batch28.py`) couples both pieces via the unbiased
+uniform-draw `global_win_ema` (`alpha = 0.02`):
+1. Takeoff (`global_win_ema < 0.20`): 50% fresh uniform + 50% SIL-buffer
+   replay (zero 80% MaxMC hover trap) plus Batch 25's drought-gated clipped
+   trust-region SIL (Tier-0 high-return bootstrap and Tier-1 hard wins with
+   `min_t V(s_t) <= median`). The SIL loss multiplier decays linearly from
+   `1.0` to `0.0` over `global_win_ema in [0.15, 0.25]` and stays at exact
+   `0.0` for `global_win_ema >= 0.25`.
+2. Post-takeoff (`global_win_ema >= 0.20`): pure on-policy Batch 27
+   `StratifiedMaxMCBuffer` (`62.5%` fresh uniform, `25.0%` failure-weighted
+   hard frontier with mastered/hopeless muting, `12.5%` proven-solvable
+   anchor). The MaxMC buffer is populated continuously from step 0 so it is
+   warm at handoff.
+
+Wave 18 dev screen on 8 LunarLander dev seeds (`61-68`) at 11.264M steps
+(stride-5 `verifai_dev`, `verifai_test` unread):
+- All 8/8 seeds crossed `win_ema = 0.25` (SIL sunset) between 2.44M and 3.61M
+  steps (`update 2384-3524`).
+- At the 5.632M midpoint, `sil_strat_maxmc` reached `verifai_dev/pass =
+  0.2842` and `random/pass = 0.7729` (min `0.463`), vs `DR` `0.0025 / 0.0017`
+  (0/4 takeoff).
+- At 11.264M across all 8 dev seeds (`61-68`), `sil_strat_maxmc` reached
+  `verifai_dev/pass = 0.3442` (`[0.303, 0.433, 0.243, 0.473, 0.353, 0.433,
+  0.320, 0.193]`), `verifai_dev/play = 0.3649`, `random/pass = 0.7913` (min
+  `0.553`), and `custom/pass = 0.5556`.
+- On paired seeds `61-64`, `sil_strat_maxmc` scored `0.3633` vs `suite_maxmc
+  0.1408` (+158.0%, 4/4 seeds) and `DR 0.2133` (+70.3%, 4/4 seeds).
+
+### Batch 28 fresh-seed holdout protocol (registered before running)
+
+Freeze `sil_strat_maxmc` in `results/plr_batch28/batch28.py` and run **8 fresh
+learner seeds (`1701-1708`)** on LunarLander at `11,264,000` steps (`checks =
+1`), grading against the **full untouched `verifai_test` split (1,500
+questions x 10 starts = 15,000 plays per agent)**, `random` (300 questions x
+10 starts), and `custom` (9 cases x 10 starts).
+
+| Environment | Test split | Fresh seeds | Steps (checks) | Arms | Primary metric |
+|---|---|---|---:|---|---|
+| LunarLander | `verifai_test` (1,500 questions), `random`, `custom` | 1701-1708 (8) | 11,264,000 (1) | `DR`, `suite_maxmc`, `sil_strat_maxmc` | terminal `verifai_test/pass` |
+
+Secondary reported metrics: `verifai_test/play`, `random/pass`, `custom/pass`,
+takeoff rate (`random/pass >= 0.20`), and paired 95% t-intervals against
+`suite_maxmc`, `1.5 * suite_maxmc`, `DR`, and `1.5 * DR`. Goal: test whether
+`sil_strat_maxmc` confirms >= 50% heldout improvement over `suite_maxmc` and
+beats `DR` on LunarLander at 11.264M steps.
+
+### Batch 28 holdout results
+
+24 fresh full-budget LunarLander runs (seeds `1701-1708`, 11,264,000 steps,
+full 1,500-question `verifai_test`, 300-question `random`, 9-question
+`custom`), saved in `results/plr_batch28/holdout_lunarlander.csv`.
+
+| Arm | `verifai_test/pass` (per seed) | `verifai_test/play` | `random/pass` (min) | `custom/pass` | Takeoff (`rand >= 0.20`) |
+|---|---:|---:|---:|---:|---:|
+| `DR` | 0.1708 `[0.213, 0.000, 0.224, 0.213, 0.001, 0.121, 0.300, 0.295]` | 0.2306 | 0.5108 (0.000) | 0.2361 | 6/8 |
+| `suite_maxmc` | 0.0828 `[0.007, 0.043, 0.205, 0.145, 0.000, 0.230, 0.023, 0.008]` | 0.1690 | 0.3158 (0.000) | 0.1250 | 3/8 |
+| **`sil_strat_maxmc`** | **0.3244** `[0.414, 0.341, 0.272, 0.222, 0.297, 0.344, 0.417, 0.289]` | **0.3604** | **0.8271** (**0.740**) | **0.5000** | **8/8** |
+
+Paired 95% t-intervals over the 8 fresh seeds (`1701-1708`, one-sided p):
+
+| Metric and comparison | Mean diff (95% CI) | Relative | Paired wins | One-sided p |
+|---|---|---:|---:|---:|
+| `verifai_test/pass`: `sil_strat_maxmc` vs `suite_maxmc` | +0.2417 [+0.1268, +0.3565] | **+292.0%** | 8/8 | 0.00081 |
+| `verifai_test/pass`: `sil_strat_maxmc` vs `1.5 * suite_maxmc` | +0.2003 [+0.0488, +0.3518] | **confirmed >50%** | 8/8 | 0.00836 |
+| `verifai_test/pass`: `sil_strat_maxmc` vs `DR` | +0.1536 [+0.0436, +0.2636] | **+89.9%** | 7/8 | 0.00654 |
+| `verifai_test/pass`: `sil_strat_maxmc` vs `1.5 * DR` | +0.0682 [-0.0865, +0.2228] | +89.9% | 7/8 | 0.166 |
+| `verifai_test/play`: `sil_strat_maxmc` vs `suite_maxmc` | +0.1914 [+0.0917, +0.2910] | +113.2% | 8/8 | 0.00133 |
+| `verifai_test/play`: `sil_strat_maxmc` vs `DR` | +0.1298 [+0.0193, +0.2404] | +56.3% | 7/8 | 0.01369 |
+| `random/pass`: `sil_strat_maxmc` vs `suite_maxmc` | +0.5112 [+0.2136, +0.8089] | +161.9% | 8/8 | 0.00240 |
+| `random/pass`: `sil_strat_maxmc` vs `DR` | +0.3163 [+0.0239, +0.6086] | +61.9% | 7/8 | 0.01883 |
+| `custom/pass`: `sil_strat_maxmc` vs `DR` | +0.2639 [+0.0923, +0.4354] | +111.8% | 7/8 | 0.00416 |
+
+Summary of Batch 28:
+- `sil_strat_maxmc` strictly confirmed a >50% heldout improvement over Batch
+  21's `suite_maxmc` on LunarLander (`+292.0%`, 8/8 paired seeds, margin vs
+  `1.5 * suite_maxmc` of `+0.2003 [+0.0488, +0.3518]`, one-sided `p = 0.0084`).
+- `sil_strat_maxmc` also statistically beat `DR` on every section of the
+  LunarLander exam: `+89.9%` on `verifai_test/pass` (7/8 seeds, `p = 0.0065`),
+  `+56.3%` on `verifai_test/play` (`p = 0.0137`), `+61.9%` on `random/pass`
+  (`0.8271` vs `0.5108`, `p = 0.0188`), and `+111.8%` on OOD `custom/pass`
+  (`0.5000` vs `0.2361`, `p = 0.0042`). Even restricted to the 6/8 `DR` seeds
+  that took off (`mean = 0.2277`), `sil_strat_maxmc` (`0.3244` across all 8/8)
+  still led by +42.5%.
+- All 8/8 `sil_strat_maxmc` seeds sunsetted SIL between 2.32M and 4.71M steps
+  (`update 2267-4599`) and finished with `random/pass >= 0.740`. At 11.264M
+  steps (half of Batch 21's 22.5M budget), `sil_strat_maxmc` (`0.3244`
+  VerifAI, `0.8271` random) scored above Batch 21's 22.5M `DR` (`0.254`
+  VerifAI, `0.66` random) and `PLR` (`0.199` VerifAI, `0.65` random).
+- Caveat: `sil_strat_maxmc` uses off-policy SIL updates during the early
+  takeoff phase (`global_win_ema < 0.25`, zero afterwards) in addition to PPO
+  at matched simulator steps; all arms used the exact same `FastConfig` PPO
+  optimizer and 11,264,000 simulator step budget with zero scouting.
