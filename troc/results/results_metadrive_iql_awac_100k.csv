@@ -1,0 +1,5 @@
+env,arm,seed,steps,random/success,random/return,hard/success,hard/return,wins,qpi_steps,elapsed
+metadrive_safe_highway_v2,troc_q_iql_awac,103,98304,0.85,80.2,0.375,56.9,5,720,1380.35
+metadrive_safe_highway_v2,troc_q_iql_awac,104,98304,0.6,70.07,0.45,60.25,2,720,1391.43
+metadrive_safe_highway_v2,troc_q_iql_awac,101,98304,0.925,83.88,0.5,63.75,0,720,1395.09
+metadrive_safe_highway_v2,troc_q_iql_awac,102,98304,0.925,84.67,0.525,61.8,14,720,1400.07

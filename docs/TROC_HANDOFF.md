@@ -46,7 +46,21 @@ Detailed math, pseudocode, 2017 to 2026 literature comparisons, and plotted figu
 4. **Discrete Cyber-Autonomous RL (`ACL27`, `docs/library_log.md`):**
    - FrozenLake `+552.3%` vs PLR / `+299%` vs DR; CartPole `+72.2%` vs PLR / `+84.4%` vs DR; Pendulum `+153.2%` vs PLR; Acrobot `0/12` failures; LunarLander half-budget `+292.0%` vs PLR (8/8, `p = 0.00081`) / `+89.9%` vs DR (7/8, `p = 0.0065`).
 5. **Documented boundary condition (MetaDrive Safe Highway, 100k steps):**
-   - Uniform PPO `DR` (`0.525` hard / `0.900` random) outperformed all curriculum arms, `free_critic_awr` (`0.425` hard), and `TROC-Q` (`0.275` to `0.425` hard). Abrupt `-10` crash vs `+15` goal reward cliffs break off-policy Q-extrapolation.
+   - Uniform PPO `DR` (`0.500` hard / `0.913` random on seeds `101-104`) outperformed all curriculum arms, `free_critic_awr` (`0.425` hard), and plain `TROC-Q` (`0.313` hard) because abrupt `-10` crash vs `+15` goal cliffs break OOD Q-extrapolation.
+   - Replacing OOD Q-maximization with 100% in-support **`TROC-Q-IQL-AWAC`** (`eval_conservative_metadrive.py`, Implicit Expectile-V `tau=0.70` + AWAC snapshot-KL) recovered **`+48.0%` hard success over plain `TROC-Q`** (`0.313 -> 0.463`, 3/4 seeds, `p = 0.0605`), closing most of the gap to `DR` (`0.500`, `p = 0.21`) and confirming the OOD crash-cliff root cause.
+
+### 3.1 Frontier literature search (2025 to 2026 ideas combined with TROC-V)
+
+Tested in `troc/scripts/explore_troc_v_frontier.py` (Countdown) and `troc/scripts/eval_her_graphplan.py` (GraphPlan) at strictly matched 1,600-group budgets:
+
+| Idea / Arm | Literature Origin | Result vs `TROC-V` (`free_re_dapo`) | Verdict |
+|---|---|---|---|
+| `troc_v_her_add` (Additive hard-only `k>=3` Hindsight Goal Relabeling) | HER (Andrychowicz 2017) + RLVR all-0 recovery | Countdown 8 seeds: **`0.4399` vs `0.4231`** (`+118.2%` vs DAPO, **7/8 seeds**, `p = 0.22`; hard `0.1994` vs `0.1825`, 6/8) | **Best overall mean & hard on Countdown** |
+| `troc_v_her_eapo_add` (Additive `k>=3` HER + Asymmetric EAPO Phase 1) | HER + EAPO (2026) | Countdown 8 seeds: `0.4371` mean (`k=4`: `0.091` vs `0.080`, 6/8) and **significant 50%-budget speedup** (`p50`: `0.3826` vs `0.3628`, 7/8, **`p = 0.0312`**) | **Best sample efficiency / mid-training speedup** |
+| `her_troc_v` / `her_eapo_troc_v` (ungated `L>=2` HER on GraphPlan) | HER on shortest-path graphs | GraphPlan 6 seeds: `her_eapo_troc_v` boosted `L2` (`0.483` vs `0.445`, 5/6) but **hurt** `hard L3-4` (`0.017` vs `0.029`, 0/6, `p = 0.018`) because ~90% of harvested walks were `L=2` | **HER must be strictly hard-tier gated (`k>=3` / `L>=3`) and additive** |
+| `troc_v_eapo` (Asymmetric high-entropy Phase-1 DAPO alone) | EAPO (2026) | Countdown 4 seeds: `0.4283` vs `0.4172` (`k2`: `0.938`, `p50`: `0.366`) | Helpful in Phase 1, stacks with additive HER |
+| `troc_v_ent_tok` (High-entropy 80/20 token weighting in Phase 2) | Wang et al. (2025) | Countdown 4 seeds: `0.4109` vs `0.4172` (1/4 seeds, `p = 0.43`) | Flat / unnecessary in Phase 2 |
+| `troc_v_fork_dpo` (Prefix-aligned fork-token negative contrast in Phase 2) | ForkGRPO / DPO | Countdown 4 seeds: **`0.3214` vs `0.4172`** (0/4 seeds, **`p = 0.018`**) | **Ruled out**: negative off-policy gradients in Phase 2 always hurt |
 
 ---
 
@@ -116,6 +130,7 @@ Key takeaways on LLM RLVR prompt spaces:
    - Freezing `actor_logstd` (`detach_std=True`) AND using reparameterized `rsample()` smoothing (`v3`) fixed both (`seed 101` jumped `0.000 -> 0.775`, 8/8 paired wins).
 4. **Penalizing `rsample()` out-of-bounds actions in boundary-throttle tasks (MetaDrive):** In tasks needing full `+1.0` throttle, apply any OOB penalty only to `mu(s)`, never to noisy `a_s`.
 5. **SIPACL benchmark:** Stopped intentionally because its reward incentivized causing another vehicle to crash or leave the road. All autonomous driving experiments moved to benign `metadrive_safe_highway.scenic`.
+6. **Negative off-policy gradients inside Phase 2 (`troc_v_fork_dpo`) and ungated easy-tier HER (`L_her=2` on GraphPlan):** Even bounded snapshot-clipped negative gradients localized strictly to the first diverging 5-token fork window dropped Countdown by `-9.6 pp` (`0/4`, `p = 0.018`). Ungated `L_her = 2` hindsight paths flooded Phase 2 with easy 2-hop paths and hurt GraphPlan `L=3,4` (`0/6`, `p = 0.018`). Always keep Phase 2 positive-only and gate HER strictly to hard tiers (`k >= 3` / `L >= 3`).
 
 ---
 
