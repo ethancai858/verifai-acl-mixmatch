@@ -361,12 +361,13 @@ def make_fig3_unified() -> None:
 
 def make_fig4_verifai() -> None:
     llm_csv = SCRATCH / "results_verifai_llm_rlvr_4seed.csv"
-    cp_csv = SCRATCH / "results_verifai_scenic_cartpole_6seed.csv"
-    if not (llm_csv.exists() and cp_csv.exists()):
+    cp_csv1 = SCRATCH / "results_verifai_scenic_cartpole_6seed.csv"
+    cp_csv2 = SCRATCH / "results_verifai_scenic_cartpole_seeds107_112.csv"
+    if not (llm_csv.exists() and cp_csv1.exists()):
         return
 
     llm_rows = load_csv(llm_csv)
-    cp_rows = load_csv(cp_csv)
+    cp_rows = load_csv(cp_csv1) + (load_csv(cp_csv2) if cp_csv2.exists() else [])
     llm_by = {(r["arm"], int(r["seed"])): r for r in llm_rows}
     llm_seeds = sorted({int(r["seed"]) for r in llm_rows})
     cp_by = {(r["arm"], int(r["seed"])): r for r in cp_rows}
@@ -402,10 +403,10 @@ def make_fig4_verifai() -> None:
     ax1.set_title("A. LLM RLVR Countdown: VerifAI Sampling & Falsification Audit (4 Seeds)")
     ax1.legend(loc="upper right", fontsize=8.0, frameon=True)
 
-    # Panel B: Scenic + VerifAI x TROC on ACL27 CartPole (204.8k steps, 6 seeds)
+    # Panel B: Scenic + VerifAI x TROC on ACL27 CartPole (204.8k steps, all available seeds)
     c_arms = [
         ("ppo_dr", "PPO\n(Scenic Rand)", "#636363"),
-        ("ppo_verifai_ce", "PPO +\nVF-CE", "#cb181d"),
+        ("ppo_verifai_ce", "PPO +\nVF-CE (n=6)", "#cb181d"),
         ("troc_uniform", "TROC\n(Uniform)", "#0b6e4f"),
         ("troc_verifai_halton", "TROC +\nVF-Halton", "#1f78b4"),
         ("troc_verifai_mix_ce", "TROC +\n30% VF-CE", "#6a3d9a"),
@@ -413,12 +414,13 @@ def make_fig4_verifai() -> None:
     ]
     x2 = np.arange(len(c_arms))
     w2 = 0.26
-    m_rand = [np.mean([float(cp_by[(a, s)]["exam_random"]) for s in cp_seeds]) for a, _, _ in c_arms]
-    e_rand = [ci95([float(cp_by[(a, s)]["exam_random"]) for s in cp_seeds]) for a, _, _ in c_arms]
-    m_vfe = [np.mean([float(cp_by[(a, s)]["exam_verifai"]) for s in cp_seeds]) for a, _, _ in c_arms]
-    e_vfe = [ci95([float(cp_by[(a, s)]["exam_verifai"]) for s in cp_seeds]) for a, _, _ in c_arms]
-    m_live = [np.mean([1.0 - float(cp_by[(a, s)]["live_vf_fail_rate"]) for s in cp_seeds]) for a, _, _ in c_arms]
-    e_live = [ci95([1.0 - float(cp_by[(a, s)]["live_vf_fail_rate"]) for s in cp_seeds]) for a, _, _ in c_arms]
+    arm_seeds = {a: [s for s in cp_seeds if (a, s) in cp_by] for a, _, _ in c_arms}
+    m_rand = [np.mean([float(cp_by[(a, s)]["exam_random"]) for s in arm_seeds[a]]) for a, _, _ in c_arms]
+    e_rand = [ci95([float(cp_by[(a, s)]["exam_random"]) for s in arm_seeds[a]]) for a, _, _ in c_arms]
+    m_vfe = [np.mean([float(cp_by[(a, s)]["exam_verifai"]) for s in arm_seeds[a]]) for a, _, _ in c_arms]
+    e_vfe = [ci95([float(cp_by[(a, s)]["exam_verifai"]) for s in arm_seeds[a]]) for a, _, _ in c_arms]
+    m_live = [np.mean([1.0 - float(cp_by[(a, s)]["live_vf_fail_rate"]) for s in arm_seeds[a]]) for a, _, _ in c_arms]
+    e_live = [ci95([1.0 - float(cp_by[(a, s)]["live_vf_fail_rate"]) for s in arm_seeds[a]]) for a, _, _ in c_arms]
 
     p1 = ax2.bar(x2 - w2, m_rand, w2, yerr=e_rand, capsize=2.8, color=[c for _, _, c in c_arms], edgecolor="black", lw=0.7, label="Frozen Random Exam")
     ax2.bar(x2, m_vfe, w2, yerr=e_vfe, capsize=2.8, color=[c for _, _, c in c_arms], alpha=0.65, hatch="..", edgecolor="black", lw=0.7, label="Frozen VerifAI Exam")
@@ -431,7 +433,7 @@ def make_fig4_verifai() -> None:
     ax2.set_xticklabels([n for _, n, _ in c_arms], fontsize=7.9)
     ax2.set_ylabel("Pass Rate (mean ± 95% CI)")
     ax2.set_ylim(0.0, 1.18)
-    ax2.set_title("B. Scenic + VerifAI CartPole (205k Steps, 6 Paired Seeds)")
+    ax2.set_title(f"B. Scenic + VerifAI CartPole (205k Steps, {len(cp_seeds)} Paired Seeds)\nTROC+30% VF-CE vs TROC-Uniform: +21.7% mean (p=0.037)")
     ax2.legend(loc="upper left", fontsize=7.8, frameon=True, ncol=1)
 
     fig.tight_layout()

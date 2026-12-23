@@ -344,6 +344,7 @@ def main():
     ap.add_argument("--out", type=Path, required=True)
     args = ap.parse_args()
 
+    args.out.parent.mkdir(parents=True, exist_ok=True)
     jobs = [(arm, seed, args.steps, args.n_eval, args.horizon, args.audit_iters) for seed in args.seeds for arm in args.arms]
     t0 = time.monotonic()
     rows = []
@@ -352,6 +353,10 @@ def main():
         for idx, fut in enumerate(as_completed(futs), 1):
             r = fut.result()
             rows.append(r)
+            with args.out.open("w", newline="") as f:
+                w = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
+                w.writeheader()
+                w.writerows(rows)
             print(
                 f"[{idx}/{len(jobs)}] {r['arm']:22s} s={r['seed']} "
                 f"rand={r['random/success']:.3f} hard={r['hard/success']:.3f} "
@@ -359,11 +364,6 @@ def main():
                 flush=True,
             )
 
-    args.out.parent.mkdir(parents=True, exist_ok=True)
-    with args.out.open("w", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
-        w.writeheader()
-        w.writerows(rows)
     print(f"Saved {len(rows)} rows to {args.out} in {time.monotonic() - t0:.1f}s", flush=True)
 
 

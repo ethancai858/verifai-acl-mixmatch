@@ -36,7 +36,8 @@ Detailed math, pseudocode, 2017 to 2026 literature comparisons, and plotted figu
 1. **LLM RLVR Countdown (8 fresh holdout seeds `402-409`, 1,600 groups x 8 completions, 4-layer RoPE Causal Transformer):**
    - `free_re_grpo` (`TROC-V` on GRPO) vs `uniform_grpo`: **`0.4200` vs `0.3107`** (`+92.0%` more RLVR gain, 8/8 paired seeds, `p = 0.000002`; hard `k=3,4`: `+18.8%`, `p = 0.017`). At 50% budget (`0.3539`), beats 100% GRPO (`p = 0.0117`).
    - `free_re_dapo` (`TROC-V` on DAPO) vs `dapo_grpo`: **`0.4231` vs `0.3056`** (`+103.5%` more RLVR gain, 8/8 paired seeds, `p = 0.000017`; hard `k=3,4`: `+32.7%`, 8/8 seeds, `p = 0.0019`). At 50% budget (`0.3628`), beats 100% DAPO (`p = 0.000114`, 8/8 seeds) and 100% GRPO (`p = 0.0022`).
-   - Ablations: `pre_dapo` curriculum alone = `0.3111` (`+0.1%`, `p = 0.97`). `focus_r1zero` (curriculum + TROC-V) = `0.4012` (trails uniform + TROC-V). `unconstrained_rft_dapo` = `0.4144` (hard `0.1675` vs `0.1825`, seed std `0.028` vs `0.016`; pairwise `TROC-V` vs unconstrained RFT: 6/8 mean `p = 0.54`, 5/8 hard `p = 0.20`).
+   - Ablations: `pre_dapo` curriculum alone = `0.3111` (`+0.1%`, `p = 0.97`). `focus_r1zero` (curriculum + TROC-V) = `0.4012` (trails uniform + TROC-V).
+   - KL-guard ablation (`eval_rft_horizon_ablation.py`): at gentle `K_con = 6` (both 1,600 and 3,200 groups, 6 seeds), `TROC-V` (`0.4726` pass@1, `0.561` pass@8, `0.168` entropy) and `unconstrained_rft_dapo` (`0.4713`, `0.572`, `0.167`) are statistically indistinguishable (`p = 0.93`) because 6 steps stays inside the trust region. Under aggressive consolidation (`K_con = 30`, 4 seeds), unconstrained RFT overfits and cuts useful DAPO batches (`opt_steps`: `32.5 -> 25.3`), while `TROC-V`'s moving-snapshot KL guard auto-stops drift and wins 4/4 seeds (`0.3892` vs `0.3497` mean `pass@1`, `p = 0.0150`; `0.1588` vs `0.1350` hard `pass@1`, 4/4 seeds).
 2. **LLM RLVR GraphPlan (6 fresh seeds `501-506`, zero hyperparameter changes):**
    - `free_re_dapo` vs `uniform_grpo`: **`0.1798` vs `0.1570`** (`+51.3%` more RLVR gain, 6/6 seeds, `p = 0.0498`); multi-hop hard `L=3,4`: **`0.0267` vs `0.0050`** (`+433%`, 5/6 seeds, `p = 0.0428` vs GRPO and `p = 0.0393` vs DAPO).
 3. **Continuous Robosuite MuJoCo Scenic Lift (Ethan's Scenic PR, 8 paired seeds `101-104` + `201-204`, 250k steps):**
@@ -55,19 +56,21 @@ Four distinct VerifAI integrations were tested across both LLM RLVR Countdown (`
 
 ### 4.1 Scenic + VerifAI on CartPole
 
-| Arm | Exam Random | Exam Adv | Frozen VerifAI Exam | Exam Mean | Live VerifAI-CE Fail Rate | Mean Counterexample `init_range` |
-|---|---:|---:|---:|---:|---:|---:|
-| `ppo_dr` (Scenic random) | `0.435` | `0.430` | `0.269` | `0.378` | `0.658` | `0.206` |
-| `ppo_verifai_ce` (pure VerifAI-CE + PPO) | `0.347` | `0.349` | `0.038` | `0.245` | `0.714` | `0.199` |
-| `troc_uniform` (Scenic random + TROC) | `0.805` | `0.811` | `0.308` | `0.641` | `0.296` | `0.256` |
-| `troc_verifai_halton` (VerifAI Halton + TROC) | `0.872` | `0.882` | `0.521` | `0.759` | `0.265` | `0.262` |
-| `troc_verifai_mix_ce` (70% Rand + 30% VF-CE + TROC) | **`0.911`** | **`0.918`** | `0.538` | `0.789` | **`0.200`** (`p=0.036` vs DR) | `0.263` |
-| `troc_verifai_mix_mab` (70% Rand + 30% VF-MAB + TROC) | `0.882` | `0.882` | **`0.687`** | **`0.817`** | `0.224` | `0.269` |
+Data: `troc/results/results_verifai_scenic_cartpole_6seed.csv` (`101-106`) + `troc/results/results_verifai_scenic_cartpole_seeds107_112.csv` (`107-112`), **12 paired seeds total** at 204.8k steps (`ppo_verifai_ce` tested on seeds `101-106`).
+
+| Arm | Exam Random | Exam Adv | Frozen VerifAI Exam | Exam Mean | Live VerifAI-CE Fail Rate |
+|---|---:|---:|---:|---:|---:|
+| `ppo_dr` (Scenic random, `n=12`) | `0.415` | `0.417` | `0.205` | `0.346` | `0.653` |
+| `ppo_verifai_ce` (pure VerifAI-CE + PPO, `n=6`) | `0.347` | `0.349` | `0.038` | `0.245` | `0.714` |
+| `troc_uniform` (Scenic random + TROC, `n=12`) | `0.804` | `0.813` | `0.336` | `0.651` | `0.298` |
+| `troc_verifai_halton` (VerifAI Halton + TROC, `n=12`) | `0.872` | `0.880` | `0.476` | `0.743` | `0.267` |
+| `troc_verifai_mix_ce` (70% Rand + 30% VF-CE + TROC, `n=12`) | **`0.920`** | **`0.922`** | `0.535` | **`0.792`** (`p=0.037` vs TROC-U) | **`0.199`** (`p=0.0014` vs DR) |
+| `troc_verifai_mix_mab` (70% Rand + 30% VF-MAB + TROC, `n=12`) | `0.877` | `0.884` | **`0.576`** | `0.779` | `0.227` |
 
 Key takeaways on Scenic physical parameter spaces:
-- **Pure VerifAI-CE with plain PPO (`ppo_verifai_ce`) fails (`0.245` vs `0.378` DR)** because adversarial counterexample flooding creates severe covariate shift when the policy has no off-policy consolidation buffer.
-- **Pairing TROC with a 70% uniform anchor + 30% VerifAI counterexample sampler (`troc_verifai_mix_ce` / `troc_verifai_mix_mab`) or VerifAI Halton (`troc_verifai_halton`) lifts every single metric above `troc_uniform`** (`exam_verifai`: `0.308 -> 0.538 / 0.687`; `exam_mean`: `0.641 -> 0.789 / 0.817`; `live_vf_fail`: `0.296 -> 0.200 / 0.224`). Note honestly that on `n=6` seeds, `troc_verifai_mix_ce` vs `ppo_dr` is significant on `live_vf_fail` (`p = 0.036`), while the pairwise gap over `troc_uniform` is `4/6` seeds (`p = 0.14` to `0.20`), so a 12-seed confirmation is needed to confirm the `TROC+VerifAI > TROC-Uniform` delta at `p < 0.05`.
-- **Diagnostic revelation from live VerifAI-CE falsification:** On `ppo_dr`, VerifAI finds failures across ordinary initial conditions (`mean init_range = 0.206`). On `troc_*`, VerifAI must push to the extreme physical corner (`init_range = 0.256` to `0.269` out of max `0.30`) to trigger failures.
+- **Pure VerifAI-CE with plain PPO (`ppo_verifai_ce`) fails (`0.245` vs `0.378` DR on `101-106`)** because adversarial counterexample flooding creates severe covariate shift when the policy has no off-policy consolidation buffer.
+- Across all 12 paired seeds, pairing TROC with 70% uniform + 30% VerifAI-CE (`troc_verifai_mix_ce`) significantly outperforms `troc_uniform` on `exam_mean` (**`0.7921` vs `0.6507`**, `+21.7%`, 9/12 seeds, **`p = 0.0372`**), raises `exam_random` to `0.920` (`+14.4%`, `p = 0.051`) and `exam_verifai` to `0.535` (`+59.3%`), and cuts `live_vf_fail` by `-33.2%` (`0.199` vs `0.298`, `p = 0.057`). Against `ppo_dr`, it wins 11/12 seeds on `exam_mean` (`+129.1%`, `p = 0.00139`) and lowers live adversarial failure rate by `-45.4 pp` (`p = 0.00141`).
+- **Diagnostic revelation from live VerifAI-CE falsification:** On `ppo_dr`, VerifAI finds failures across ordinary initial conditions (`mean init_range ~ 0.20`). On `troc_*`, VerifAI must push to the extreme physical corner (`init_range ~ 0.26` out of max `0.30`) to trigger failures.
 
 ### 4.2 VerifAI on LLM RLVR Countdown
 
