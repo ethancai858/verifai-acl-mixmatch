@@ -1,0 +1,5 @@
+env,arm,seed,groups,nonzero_groups,useful_frac,opt_steps,replay_steps,id_d1_6,hard_d4_6,ood_d7,p25_hard,p25_ood,p50_hard,p50_ood,p75_hard,p75_ood,elapsed
+transformer_rlvr_cot_v5,uniform_grpo,201,640,240,0.375,40,0,0.5583,0.5222,0.0,0.5333,0.0,0.5222,0.0,0.5222,0.0,252.77
+transformer_rlvr_cot_v5,dapo_grpo,201,640,255,0.398,16,0,0.6167,0.4778,0.0,0.5333,0.0,0.5111,0.0,0.5222,0.0,255.81
+transformer_rlvr_cot_v5,flca_only_grpo,201,640,240,0.375,40,0,0.575,0.4556,0.0,0.5,0.0,0.4778,0.0,0.4889,0.0,246.01
+transformer_rlvr_cot_v5,focus_grpo,201,640,293,0.458,40,78,0.5333,0.3444,0.0,0.5111,0.0,0.3778,0.0,0.3111,0.0,301.99

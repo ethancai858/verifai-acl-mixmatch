@@ -1,0 +1,5 @@
+env,arm,seed,steps,random/success,random/return,hard/success,hard/return,elapsed,wins,qpi_steps
+metadrive_safe_highway_v2,free_twinq_ppo,102,98304,0.325,58.4,0.025,31.51,1242.78,12,1440
+metadrive_safe_highway_v2,free_twinq_ppo,101,98304,0.975,86.42,0.4,62.67,1267.1,19,1440
+metadrive_safe_highway_v2,free_twinq_ppo,103,98304,0.875,83.32,0.425,62.5,1338.12,11,1440
+metadrive_safe_highway_v2,free_twinq_ppo,104,98304,0.9,83.18,0.375,57.33,1326.39,33,1440

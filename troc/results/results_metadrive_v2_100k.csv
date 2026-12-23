@@ -1,0 +1,9 @@
+env,arm,seed,steps,random/success,random/return,hard/success,hard/return,elapsed,episodes,replays,wins,sil_steps
+metadrive_safe_highway_v2,nvl_frontier_plr,101,98304,0.875,80.83,0.375,58.37,984.73,438,139,210,0
+metadrive_safe_highway_v2,nvl_frontier_plr,102,98304,0.95,85.66,0.45,65.08,993.29,426,130,142,0
+metadrive_safe_highway_v2,scenic_ard_zpd,101,98304,0.925,83.85,0.55,66.43,1064.81,436,261,229,0
+metadrive_safe_highway_v2,scenic_ard_zpd,102,98304,0.875,81.32,0.425,56.47,1066.03,426,265,141,0
+metadrive_safe_highway_v2,nvl_frontier_plr,103,98304,0.825,78.66,0.425,59.8,1217.06,446,142,224,0
+metadrive_safe_highway_v2,nvl_frontier_plr,104,98304,0.95,85.56,0.45,64.94,1206.99,436,136,179,0
+metadrive_safe_highway_v2,scenic_ard_zpd,103,98304,0.9,82.01,0.35,57.32,1284.93,436,274,194,0
+metadrive_safe_highway_v2,scenic_ard_zpd,104,98304,0.85,80.4,0.4,57.69,1256.55,441,289,186,0

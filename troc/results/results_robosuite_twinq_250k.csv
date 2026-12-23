@@ -1,0 +1,5 @@
+env,arm,seed,steps,random/success,random/return,hard/success,hard/return,elapsed,wins,qpi_steps
+robosuite_scenic_lift_v2,free_twinq_ppo,101,249856,0.125,64.39,0.0,53.73,1786.39,400,3808
+robosuite_scenic_lift_v2,free_twinq_ppo,102,249856,0.9,100.46,0.725,90.68,1787.65,653,3808
+robosuite_scenic_lift_v2,free_twinq_ppo,104,249856,0.9,100.18,0.5,76.33,1789.25,673,3808
+robosuite_scenic_lift_v2,free_twinq_ppo,103,249856,0.75,90.26,0.7,84.99,1793.76,802,3808

@@ -1,0 +1,120 @@
+# TROC Research Handoff Guide (Agent Continuity Document)
+
+Use this document to resume the **TROC (Trust-Region Off-Policy Consolidation)** research directly from another agent or session with zero lost context.
+
+---
+
+## 1. Repository state and environments
+
+| Item | Path / Value |
+|---|---|
+| Repository | `/Users/ethancai/Projects/Ongoing/ACL27` (`origin`: `https://github.com/ethancai858/verifai-acl-mixmatch.git`, branch `main`) |
+| TROC package | `troc/` (`scripts/`, `scenic/`, `results/`, `figures/`, `README.md`) + `docs/troc_method_novelty_and_results.md`, `docs/TROC_HANDOFF.md`, `docs/library_log.md` |
+| Untouched code | `acl_bench/`, `atlas/`, `cluster/`, `run/`, `../Scenic`, `../SIPACL` |
+| LLM RLVR + ACL27 + VerifAI venv | `/Users/ethancai/Projects/Ongoing/ACL27/.venv-torch/bin/python` (`torch`, `scenic`, `verifai`, `gymnasium`, `scipy`, `matplotlib`) |
+| Robosuite + Scenic PR + VerifAI venv | `/Users/ethancai/Projects/Ongoing/Scenic/.venv/bin/python` (`scenic` editable from `../Scenic/src`, `robosuite`, `mujoco`, `verifai`; scripts append `ACL27/.venv/lib/python3.11/site-packages` for `torch`) |
+| MetaDrive venv | Separate MetaDrive environment if re-running `eval_free_twinq_metadrive.py` |
+
+---
+
+## 2. Scenic and VerifAI usage map
+
+| Benchmark | Scenic used? | VerifAI used? | Exact files |
+|---|---|---|---|
+| **ACL27 Discrete (FrozenLake, CartPole, Pendulum, Acrobot, LunarLander)** | **Yes** (`acl_bench/envs/*.scenic` with `VerifaiRange`) | **Yes** (frozen `verifai` exam suites + `troc/scripts/verifai_scenic_control.py` live training/falsification) | `acl_bench/envs/*.scenic`, `troc/scripts/verifai_scenic_control.py` |
+| **Robosuite MuJoCo Lift (Ethan's Scenic PR)** | **Yes** (`model scenic.simulators.robosuite.model`, `RobosuiteSimulator`) | **Yes** in `robosuite_lift_verifai.scenic` (`VerifaiRange`) + `verifai_scenic_robosuite.py` (smoke-tested end-to-end; ready for full 250k sweep) | `troc/scenic/robosuite_lift_var.scenic`, `troc/scenic/robosuite_lift_verifai.scenic`, `troc/scripts/eval_free_twinq_robosuite.py`, `troc/scripts/verifai_scenic_robosuite.py` |
+| **MetaDrive Safe Highway (boundary condition)** | **Yes** (`metadrive_safe_highway.scenic`, `scenic.simulators.metadrive`) | No | `troc/scenic/metadrive_safe_highway.scenic`, `troc/scripts/eval_free_twinq_metadrive.py` |
+| **LLM RLVR Countdown** | No (pure text/arithmetic prompts) | **Yes** in `verifai_llm_rlvr.py` (`FeatureSampler`: Halton, CE-fail, CE-ZPD, plus post-training CE falsification audit) | `troc/scripts/llm_r1zero_countdown.py`, `troc/scripts/verifai_llm_rlvr.py` |
+| **LLM RLVR GraphPlan** | No (pure text graph shortest-path prompts) | No | `troc/scripts/llm_r1zero_graphplan.py` |
+
+---
+
+## 3. Summary of verified results (all at strictly matched rollout / step budgets)
+
+Detailed math, pseudocode, 2017 to 2026 literature comparisons, and plotted figures are in [troc_method_novelty_and_results.md](troc_method_novelty_and_results.md).
+
+1. **LLM RLVR Countdown (8 fresh holdout seeds `402-409`, 1,600 groups x 8 completions, 4-layer RoPE Causal Transformer):**
+   - `free_re_grpo` (`TROC-V` on GRPO) vs `uniform_grpo`: **`0.4200` vs `0.3107`** (`+92.0%` more RLVR gain, 8/8 paired seeds, `p = 0.000002`; hard `k=3,4`: `+18.8%`, `p = 0.017`). At 50% budget (`0.3539`), beats 100% GRPO (`p = 0.0117`).
+   - `free_re_dapo` (`TROC-V` on DAPO) vs `dapo_grpo`: **`0.4231` vs `0.3056`** (`+103.5%` more RLVR gain, 8/8 paired seeds, `p = 0.000017`; hard `k=3,4`: `+32.7%`, 8/8 seeds, `p = 0.0019`). At 50% budget (`0.3628`), beats 100% DAPO (`p = 0.000114`, 8/8 seeds) and 100% GRPO (`p = 0.0022`).
+   - Ablations: `pre_dapo` curriculum alone = `0.3111` (`+0.1%`, `p = 0.97`). `focus_r1zero` (curriculum + TROC-V) = `0.4012` (trails uniform + TROC-V). `unconstrained_rft_dapo` = `0.4144` (hard `0.1675` vs `0.1825`, seed std `0.028` vs `0.016`; pairwise `TROC-V` vs unconstrained RFT: 6/8 mean `p = 0.54`, 5/8 hard `p = 0.20`).
+2. **LLM RLVR GraphPlan (6 fresh seeds `501-506`, zero hyperparameter changes):**
+   - `free_re_dapo` vs `uniform_grpo`: **`0.1798` vs `0.1570`** (`+51.3%` more RLVR gain, 6/6 seeds, `p = 0.0498`); multi-hop hard `L=3,4`: **`0.0267` vs `0.0050`** (`+433%`, 5/6 seeds, `p = 0.0428` vs GRPO and `p = 0.0393` vs DAPO).
+3. **Continuous Robosuite MuJoCo Scenic Lift (Ethan's Scenic PR, 8 paired seeds `101-104` + `201-204`, 250k steps):**
+   - `free_twinq_ppo_v3` (`TROC-Q`) vs PPO `DR`: **Hard lift `0.6906` vs `0.0812`** (`+750.0%`, 8/8 seeds, `p = 0.000102`); **Random lift `0.7156` vs `0.3187`** (`+124.5%`, 7/8 seeds, `p = 0.0395`); **Hard return `+86.3` vs `+41.6`** (`+107.4%`, 8/8 seeds, `p = 0.000064`).
+   - Fresh holdout (`201-204` alone): Hard lift `0.7063` vs `0.0750` (`+841.7%`, 4/4, `p = 0.0089`).
+4. **Discrete Cyber-Autonomous RL (`ACL27`, `docs/library_log.md`):**
+   - FrozenLake `+552.3%` vs PLR / `+299%` vs DR; CartPole `+72.2%` vs PLR / `+84.4%` vs DR; Pendulum `+153.2%` vs PLR; Acrobot `0/12` failures; LunarLander half-budget `+292.0%` vs PLR (8/8, `p = 0.00081`) / `+89.9%` vs DR (7/8, `p = 0.0065`).
+5. **Documented boundary condition (MetaDrive Safe Highway, 100k steps):**
+   - Uniform PPO `DR` (`0.525` hard / `0.900` random) outperformed all curriculum arms, `free_critic_awr` (`0.425` hard), and `TROC-Q` (`0.275` to `0.425` hard). Abrupt `-10` crash vs `+15` goal reward cliffs break off-policy Q-extrapolation.
+
+---
+
+## 4. VerifAI integration experiments (completed)
+
+Four distinct VerifAI integrations were tested across both LLM RLVR Countdown (`troc/scripts/verifai_llm_rlvr.py`, 4 fresh seeds `402-405`, 1,600 groups) and native Scenic `VerifaiRange` CartPole (`troc/scripts/verifai_scenic_control.py`, 6 paired seeds `101-106`, 204,800 steps), plus a smoke-tested Scenic+VerifAI Robosuite Lift harness (`troc/scripts/verifai_scenic_robosuite.py`). Full figure: `troc/figures/fig4_verifai_analysis.png`.
+
+### 4.1 Scenic + VerifAI on CartPole
+
+| Arm | Exam Random | Exam Adv | Frozen VerifAI Exam | Exam Mean | Live VerifAI-CE Fail Rate | Mean Counterexample `init_range` |
+|---|---:|---:|---:|---:|---:|---:|
+| `ppo_dr` (Scenic random) | `0.435` | `0.430` | `0.269` | `0.378` | `0.658` | `0.206` |
+| `ppo_verifai_ce` (pure VerifAI-CE + PPO) | `0.347` | `0.349` | `0.038` | `0.245` | `0.714` | `0.199` |
+| `troc_uniform` (Scenic random + TROC) | `0.805` | `0.811` | `0.308` | `0.641` | `0.296` | `0.256` |
+| `troc_verifai_halton` (VerifAI Halton + TROC) | `0.872` | `0.882` | `0.521` | `0.759` | `0.265` | `0.262` |
+| `troc_verifai_mix_ce` (70% Rand + 30% VF-CE + TROC) | **`0.911`** | **`0.918`** | `0.538` | `0.789` | **`0.200`** (`p=0.036` vs DR) | `0.263` |
+| `troc_verifai_mix_mab` (70% Rand + 30% VF-MAB + TROC) | `0.882` | `0.882` | **`0.687`** | **`0.817`** | `0.224` | `0.269` |
+
+Key takeaways on Scenic physical parameter spaces:
+- **Pure VerifAI-CE with plain PPO (`ppo_verifai_ce`) fails (`0.245` vs `0.378` DR)** because adversarial counterexample flooding creates severe covariate shift when the policy has no off-policy consolidation buffer.
+- **Pairing TROC with a 70% uniform anchor + 30% VerifAI counterexample sampler (`troc_verifai_mix_ce` / `troc_verifai_mix_mab`) or VerifAI Halton (`troc_verifai_halton`) lifts every single metric above `troc_uniform`** (`exam_verifai`: `0.308 -> 0.538 / 0.687`; `exam_mean`: `0.641 -> 0.789 / 0.817`; `live_vf_fail`: `0.296 -> 0.200 / 0.224`). Note honestly that on `n=6` seeds, `troc_verifai_mix_ce` vs `ppo_dr` is significant on `live_vf_fail` (`p = 0.036`), while the pairwise gap over `troc_uniform` is `4/6` seeds (`p = 0.14` to `0.20`), so a 12-seed confirmation is needed to confirm the `TROC+VerifAI > TROC-Uniform` delta at `p < 0.05`.
+- **Diagnostic revelation from live VerifAI-CE falsification:** On `ppo_dr`, VerifAI finds failures across ordinary initial conditions (`mean init_range = 0.206`). On `troc_*`, VerifAI must push to the extreme physical corner (`init_range = 0.256` to `0.269` out of max `0.30`) to trigger failures.
+
+### 4.2 VerifAI on LLM RLVR Countdown
+
+Data: `troc/results/results_verifai_llm_rlvr_4seed.csv` (4 seeds, 1,600 groups x 8 completions).
+
+| Arm | Mean Acc (`k=2..4`) | Hard Acc (`k=3,4`) | Live VerifAI-CE Fail Rate | Mean Counterexample Target |
+|---|---:|---:|---:|---:|
+| `dapo_grpo` | `0.298` | `0.136` | `0.908` | `27.9` |
+| `troc_v_uniform` | **`0.417`** (`p=0.0001` vs DAPO) | **`0.174`** | **`0.821`** (`4/4` lower vs DAPO) | `29.7` |
+| `troc_v_verifai_halton` (quantile-CDF mapped) | `0.403` | `0.161` | `0.854` | `26.6` |
+| `troc_v_verifai_ce_zpd` (70% Unif + 30% VF-CE ZPD) | `0.385` | `0.149` | `0.842` | `24.0` |
+| `troc_v_verifai_ce_fail` (70% Unif + 30% VF-CE Fail) | `0.374` | `0.136` | `0.850` | `28.0` |
+
+Key takeaways on LLM RLVR prompt spaces:
+- Mapping VerifAI's `Box([0, 1]^3)` linearly onto raw `(target/99, max_num/25, spread/24)` dropped `troc_v_verifai_halton` to `0.254` because 75% of the cube held zero valid prompts (`max_num <= 9`, median `target = 11`). Switching to per-`k` empirical-quantile CDF normalization raised `troc_v_verifai_halton` to `0.403`.
+- Even with quantile normalization, 100% uniform + `TROC-V` (`0.417` mean, `0.174` hard, `0.821` live VerifAI fail rate) beat every VerifAI training sampler (`Halton`, `CE-ZPD`, `CE-Fail`). Unlike smooth physical boxes in Scenic, arithmetic prompt difficulty is combinatorial rather than smooth in `(target, max_num, spread)`.
+- Used as a post-training adversarial falsifier, VerifAI shows `TROC-V` lowers adversarial failure rate by `-8.7 pp` vs DAPO on 4/4 seeds (`0.908 -> 0.821`) while pinpointing that remaining failures concentrate on high-target `k=4` problems (`mean target ~ 28-30` vs dataset median `11`).
+
+---
+
+## 5. Dead ends already ruled out (do not repeat)
+
+1. **Pure task / prompt curriculum shifting without off-policy consolidation:** `Pre-DAPO` (zero-rollout probe on Countdown), `NVL-PLR` / `ARD-ZPD` (on Robosuite and MetaDrive), and delayed late-diversity PLR (on CartPole) either matched or hurt uniform sampling due to task covariate shift.
+2. **Over-supervised SFT base models for RLVR:** Pretraining Countdown on 100% optimal solutions pushes base accuracy near `pass@8`. That leaves almost zero RLVR headroom so every RLVR algorithm looks flat. Always use syntax-fluent, low-`pass@1`, high-`pass@8` R1-Zero-style base models.
+3. **Unfrozen `actor_logstd` or deterministic `mu(s)` in continuous `TROC-Q`:**
+   - Allowing Q-consolidation to update `actor_logstd` (`v1`) caused exploration noise blow-up.
+   - Maximizing `Q(s, mu(s))` deterministically (`v2`) caused 1-of-4 seed failure (`seed 101` = `0.000` hard lift) from sharp local Q-peaks.
+   - Freezing `actor_logstd` (`detach_std=True`) AND using reparameterized `rsample()` smoothing (`v3`) fixed both (`seed 101` jumped `0.000 -> 0.775`, 8/8 paired wins).
+4. **Penalizing `rsample()` out-of-bounds actions in boundary-throttle tasks (MetaDrive):** In tasks needing full `+1.0` throttle, apply any OOB penalty only to `mu(s)`, never to noisy `a_s`.
+5. **SIPACL benchmark:** Stopped intentionally because its reward incentivized causing another vehicle to crash or leave the road. All autonomous driving experiments moved to benign `metadrive_safe_highway.scenic`.
+
+---
+
+## 6. Exact next steps to make this NeurIPS / ICML / ICLR publishable
+
+Honest reviewer audit: current results are strong workshop / preliminary evidence, not yet main-track NeurIPS ready because of LLM scale and missing 2025 to 2026 replay baselines. Execute in this order:
+
+1. **Priority 1 (Required for LLM post-training NeurIPS paper): GPU Open-Weights RLVR Benchmark.** Run `Qwen2.5-1.5B` (fast sweep) and `Qwen2.5-7B` (headline result) in `verl`, `TRL`, or `OpenRLHF` on Countdown (TinyZero), GSM8K, and MATH-500, comparing all six arms below at strictly matched rollout token budgets:
+   - `GRPO` (uniform)
+   - `DAPO` (Dynamic Sampling + Clip-Higher)
+   - **`RePO`** (Li et al., arXiv:2506.09340)
+   - **`ExGRPO`** (arXiv:2510.02245 / 2510.02425)
+   - `Unconstrained RFT Replay + DAPO` (tests whether the moving-snapshot KL cap prevents `pass@k` and entropy drop)
+   - **`TROC-V + DAPO`** (our method)
+   Track both **`pass@1`** and **`pass@8` / `pass@16` / token entropy** over training. If `TROC-V` matches or beats RePO/ExGRPO on `pass@1` while keeping higher `pass@k` and needing zero behavior log-probs, that is a clear NeurIPS main-conference contribution.
+2. **Priority 2 (If keeping continuous robotics as a core claim):**
+   - Run **SAC** and **TD3** baselines on `robosuite_lift_var.scenic` (250k steps, same 8 seeds) alongside PPO DR and `TROC-Q` (`free_twinq_ppo_v3`), so reviewers cannot ask "why not just use SAC?"
+   - Optionally launch the already smoke-tested Scenic + VerifAI Robosuite script (`troc/scripts/verifai_scenic_robosuite.py`, 250k steps, 4 seeds) to evaluate whether VerifAI counterexample mining improves worst-case lift failures.
+3. **Priority 3 (Theory / unification tightening):**
+   - Derive a clean 1-page monotonic-improvement / drift-bound proposition showing why an ephemeral moving snapshot $\pi_{\text{snap}}$ with exact KL cap $\delta_{\text{KL}}$ bounds off-policy consolidation error per phase without imposing the permanent conservatism of a fixed $\pi_{\text{ref}}$ penalty.

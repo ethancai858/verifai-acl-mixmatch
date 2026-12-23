@@ -1,0 +1,17 @@
+env,arm,seed,steps,random/success,random/return,hard/success,hard/return,elapsed,episodes,replays,wins,win_ema,sunset_it
+robosuite_scenic_lift,suite_maxmc,101,198656,0.025,35.91,0.0,23.56,1089.06,1324,1035,113,0.0,-1
+robosuite_scenic_lift,sil_strat_maxmc,101,198656,0.0,32.03,0.025,25.61,1095.63,1324,622,29,0.026,-1
+robosuite_scenic_lift,DR,101,198656,0.125,36.9,0.0,25.69,1103.7,1324,0,170,0.0,-1
+robosuite_scenic_lift,sipacl_pvl,101,198656,0.0,38.4,0.0,28.68,1106.25,1324,990,43,0.0,-1
+robosuite_scenic_lift,suite_maxmc,102,198656,0.0,30.86,0.0,22.15,1134.22,1324,1033,42,0.0,-1
+robosuite_scenic_lift,DR,102,198656,0.025,38.09,0.0,29.06,1152.57,1324,0,42,0.0,-1
+robosuite_scenic_lift,sipacl_pvl,102,198656,0.0,38.35,0.0,30.53,1154.54,1324,991,49,0.0,-1
+robosuite_scenic_lift,sil_strat_maxmc,102,198656,0.075,36.7,0.025,32.31,1151.3,1324,599,253,0.234,89
+robosuite_scenic_lift,suite_maxmc,103,198656,0.025,37.07,0.0,25.62,1176.41,1324,1038,179,0.0,-1
+robosuite_scenic_lift,sipacl_pvl,103,198656,0.025,38.96,0.0,28.02,1204.03,1324,979,27,0.0,-1
+robosuite_scenic_lift,DR,103,198656,0.0,43.02,0.0,28.37,1209.95,1324,0,71,0.0,-1
+robosuite_scenic_lift,sil_strat_maxmc,103,198656,0.0,32.88,0.0,28.26,1225.25,1324,624,19,0.036,-1
+robosuite_scenic_lift,DR,104,198656,0.125,34.44,0.0,24.76,1237.48,1324,0,174,0.0,-1
+robosuite_scenic_lift,sipacl_pvl,104,198656,0.025,34.81,0.05,30.85,1231.52,1324,968,69,0.0,-1
+robosuite_scenic_lift,suite_maxmc,104,198656,0.25,36.84,0.05,28.26,1246.02,1324,1019,75,0.0,-1
+robosuite_scenic_lift,sil_strat_maxmc,104,198656,0.0,31.32,0.0,27.24,1226.72,1324,628,106,0.109,-1

@@ -1,0 +1,5 @@
+env,arm,seed,steps,random/success,random/return,hard/success,hard/return,elapsed,wins,awr_steps
+metadrive_safe_highway_v2,free_critic_awr,102,98304,0.9,82.78,0.45,60.14,945.8,266,120
+metadrive_safe_highway_v2,free_critic_awr,101,98304,0.925,83.26,0.55,66.44,951.98,298,124
+metadrive_safe_highway_v2,free_critic_awr,103,98304,0.825,78.41,0.3,51.54,1258.34,292,124
+metadrive_safe_highway_v2,free_critic_awr,104,98304,0.925,83.84,0.4,59.32,1273.05,251,108

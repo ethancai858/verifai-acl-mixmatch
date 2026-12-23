@@ -1,0 +1,5 @@
+env,arm,seed,groups,nonzero_groups,useful_frac,opt_steps,replay_steps,id_d1_6,hard_d4_6,ood_d7,p25_hard,p25_id,p50_hard,p50_id,p75_hard,p75_id,elapsed
+transformer_rlvr_cot_v6,dapo_grpo,201,800,306,0.383,20,0,0.6083,0.4333,0.0,0.5111,0.575,0.5222,0.6,0.4889,0.6167,279.88
+transformer_rlvr_cot_v6,pre_dapo,201,800,448,0.56,28,0,0.6167,0.4,0.0,0.4333,0.575,0.4333,0.6,0.4,0.55,329.0
+transformer_rlvr_cot_v6,is_re_dapo,201,800,329,0.411,21,20,0.5583,0.5556,0.0,0.5222,0.5833,0.5222,0.5917,0.4444,0.5667,311.29
+transformer_rlvr_cot_v6,focus_dapo,201,800,457,0.571,29,29,0.625,0.4667,0.0,0.4556,0.6083,0.4444,0.6417,0.4,0.6333,330.93
