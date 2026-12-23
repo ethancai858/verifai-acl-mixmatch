@@ -363,25 +363,31 @@ def make_fig4_verifai() -> None:
     llm_csv = SCRATCH / "results_verifai_llm_rlvr_4seed.csv"
     cp_csv1 = SCRATCH / "results_verifai_scenic_cartpole_6seed.csv"
     cp_csv2 = SCRATCH / "results_verifai_scenic_cartpole_seeds107_112.csv"
+    rs_csv = SCRATCH / "results_robosuite_verifai_250k.csv"
     if not (llm_csv.exists() and cp_csv1.exists()):
         return
 
     llm_rows = load_csv(llm_csv)
     cp_rows = load_csv(cp_csv1) + (load_csv(cp_csv2) if cp_csv2.exists() else [])
+    rs_rows = load_csv(rs_csv) if rs_csv.exists() else []
     llm_by = {(r["arm"], int(r["seed"])): r for r in llm_rows}
     llm_seeds = sorted({int(r["seed"]) for r in llm_rows})
     cp_by = {(r["arm"], int(r["seed"])): r for r in cp_rows}
     cp_seeds = sorted({int(r["seed"]) for r in cp_rows})
 
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13.5, 4.7))
+    if rs_rows:
+        fig, (ax1, ax2, ax3) = plt.subplots(1, 3, figsize=(17.5, 4.9), gridspec_kw={"width_ratios": [1.05, 1.25, 0.9]})
+    else:
+        fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13.5, 4.7))
+        ax3 = None
 
     # Panel A: VerifAI x TROC-V on LLM RLVR Countdown (Accuracy + Live VerifAI-CE Survival = 1 - fail)
     l_arms = [
-        ("dapo_grpo", "DAPO\n(Baseline)", "#525252"),
-        ("troc_v_uniform", "TROC-V\n(Uniform)", "#0b6e4f"),
-        ("troc_v_verifai_halton", "TROC-V +\nVF-Halton", "#1f78b4"),
-        ("troc_v_verifai_ce_zpd", "TROC-V +\nVF-CE (ZPD)", "#6a3d9a"),
-        ("troc_v_verifai_ce_fail", "TROC-V +\nVF-CE (Fail)", "#e66101"),
+        ("dapo_grpo", "DAPO", "#525252"),
+        ("troc_v_uniform", "TROC-V\nUnif", "#0b6e4f"),
+        ("troc_v_verifai_halton", "TROC-V\nHalton", "#1f78b4"),
+        ("troc_v_verifai_ce_zpd", "TROC-V\nCE-ZPD", "#6a3d9a"),
+        ("troc_v_verifai_ce_fail", "TROC-V\nCE-Fail", "#e66101"),
     ]
     x1 = np.arange(len(l_arms))
     w1 = 0.36
@@ -390,27 +396,27 @@ def make_fig4_verifai() -> None:
     m_vfp = [np.mean([1.0 - float(llm_by[(a, s)]["verifai_fail_rate"]) for s in llm_seeds]) for a, _, _ in l_arms]
     e_vfp = [ci95([1.0 - float(llm_by[(a, s)]["verifai_fail_rate"]) for s in llm_seeds]) for a, _, _ in l_arms]
 
-    b1 = ax1.bar(x1 - w1 / 2, m_acc, w1, yerr=e_acc, capsize=3.5, color=[c for _, _, c in l_arms], edgecolor="black", lw=0.7, label="Mean Eval Acc (k=2..4)")
-    b2 = ax1.bar(x1 + w1 / 2, m_vfp, w1, yerr=e_vfp, capsize=3.5, color=[c for _, _, c in l_arms], alpha=0.45, hatch="///", edgecolor="black", lw=0.7, label="Live VerifAI-CE Pass Rate")
+    b1 = ax1.bar(x1 - w1 / 2, m_acc, w1, yerr=e_acc, capsize=3.0, color=[c for _, _, c in l_arms], edgecolor="black", lw=0.7, label="Mean Eval Acc (k=2..4)")
+    b2 = ax1.bar(x1 + w1 / 2, m_vfp, w1, yerr=e_vfp, capsize=3.0, color=[c for _, _, c in l_arms], alpha=0.45, hatch="///", edgecolor="black", lw=0.7, label="Live VerifAI-CE Pass")
     for bar, v in zip(b1, m_acc):
-        ax1.text(bar.get_x() + bar.get_width() / 2, v + 0.015, f"{v:.3f}", ha="center", va="bottom", fontsize=7.6, fontweight="bold", bbox={"fc": "white", "alpha": 0.82, "pad": 0.6, "ec": "none"}, zorder=6)
+        ax1.text(bar.get_x() + bar.get_width() / 2, v + 0.015, f"{v:.3f}", ha="center", va="bottom", fontsize=7.4, fontweight="bold", bbox={"fc": "white", "alpha": 0.82, "pad": 0.5, "ec": "none"}, zorder=6)
     for bar, v in zip(b2, m_vfp):
-        ax1.text(bar.get_x() + bar.get_width() / 2, v + 0.015, f"{v:.2f}", ha="center", va="bottom", fontsize=7.3, bbox={"fc": "white", "alpha": 0.82, "pad": 0.5, "ec": "none"}, zorder=6)
+        ax1.text(bar.get_x() + bar.get_width() / 2, v + 0.015, f"{v:.2f}", ha="center", va="bottom", fontsize=7.1, bbox={"fc": "white", "alpha": 0.82, "pad": 0.4, "ec": "none"}, zorder=6)
     ax1.set_xticks(x1)
-    ax1.set_xticklabels([n for _, n, _ in l_arms], fontsize=8.3)
+    ax1.set_xticklabels([n for _, n, _ in l_arms], fontsize=8.0)
     ax1.set_ylabel("Accuracy / Pass Rate (mean ± 95% CI)")
     ax1.set_ylim(0.0, 0.56)
-    ax1.set_title("A. LLM RLVR Countdown: VerifAI Sampling & Falsification Audit (4 Seeds)")
-    ax1.legend(loc="upper right", fontsize=8.0, frameon=True)
+    ax1.set_title("A. LLM RLVR Countdown (4 Seeds)\nUniform TROC-V wins; VerifAI audits k=4")
+    ax1.legend(loc="upper right", fontsize=7.6, frameon=True)
 
-    # Panel B: Scenic + VerifAI x TROC on ACL27 CartPole (204.8k steps, all available seeds)
+    # Panel B: Scenic + VerifAI x TROC on ACL27 CartPole (204.8k steps, 12 paired seeds)
     c_arms = [
-        ("ppo_dr", "PPO\n(Scenic Rand)", "#636363"),
-        ("ppo_verifai_ce", "PPO +\nVF-CE (n=6)", "#cb181d"),
-        ("troc_uniform", "TROC\n(Uniform)", "#0b6e4f"),
-        ("troc_verifai_halton", "TROC +\nVF-Halton", "#1f78b4"),
-        ("troc_verifai_mix_ce", "TROC +\n30% VF-CE", "#6a3d9a"),
-        ("troc_verifai_mix_mab", "TROC +\n30% VF-MAB", "#e66101"),
+        ("ppo_dr", "PPO\nRand", "#636363"),
+        ("ppo_verifai_ce", "PPO+\nCE (n=6)", "#cb181d"),
+        ("troc_uniform", "TROC\nUnif", "#0b6e4f"),
+        ("troc_verifai_halton", "TROC+\nHalton", "#1f78b4"),
+        ("troc_verifai_mix_ce", "TROC+\n30% CE", "#6a3d9a"),
+        ("troc_verifai_mix_mab", "TROC+\n30% MAB", "#e66101"),
     ]
     x2 = np.arange(len(c_arms))
     w2 = 0.26
@@ -422,19 +428,51 @@ def make_fig4_verifai() -> None:
     m_live = [np.mean([1.0 - float(cp_by[(a, s)]["live_vf_fail_rate"]) for s in arm_seeds[a]]) for a, _, _ in c_arms]
     e_live = [ci95([1.0 - float(cp_by[(a, s)]["live_vf_fail_rate"]) for s in arm_seeds[a]]) for a, _, _ in c_arms]
 
-    p1 = ax2.bar(x2 - w2, m_rand, w2, yerr=e_rand, capsize=2.8, color=[c for _, _, c in c_arms], edgecolor="black", lw=0.7, label="Frozen Random Exam")
-    ax2.bar(x2, m_vfe, w2, yerr=e_vfe, capsize=2.8, color=[c for _, _, c in c_arms], alpha=0.65, hatch="..", edgecolor="black", lw=0.7, label="Frozen VerifAI Exam")
-    p3 = ax2.bar(x2 + w2, m_live, w2, yerr=e_live, capsize=2.8, color=[c for _, _, c in c_arms], alpha=0.35, hatch="///", edgecolor="black", lw=0.7, label="Live VerifAI-CE Pass")
+    p1 = ax2.bar(x2 - w2, m_rand, w2, yerr=e_rand, capsize=2.5, color=[c for _, _, c in c_arms], edgecolor="black", lw=0.7, label="Frozen Random Exam")
+    ax2.bar(x2, m_vfe, w2, yerr=e_vfe, capsize=2.5, color=[c for _, _, c in c_arms], alpha=0.65, hatch="..", edgecolor="black", lw=0.7, label="Frozen VerifAI Exam")
+    p3 = ax2.bar(x2 + w2, m_live, w2, yerr=e_live, capsize=2.5, color=[c for _, _, c in c_arms], alpha=0.35, hatch="///", edgecolor="black", lw=0.7, label="Live VerifAI-CE Pass")
     for bar, v in zip(p1, m_rand):
-        ax2.text(bar.get_x() + bar.get_width() / 2, min(1.06, v + 0.03), f"{v:.2f}", ha="center", va="bottom", fontsize=7.2, fontweight="bold", bbox={"fc": "white", "alpha": 0.82, "pad": 0.5, "ec": "none"}, zorder=6)
+        ax2.text(bar.get_x() + bar.get_width() / 2, min(1.06, v + 0.03), f"{v:.2f}", ha="center", va="bottom", fontsize=7.0, fontweight="bold", bbox={"fc": "white", "alpha": 0.82, "pad": 0.4, "ec": "none"}, zorder=6)
     for bar, v in zip(p3, m_live):
-        ax2.text(bar.get_x() + bar.get_width() / 2, min(1.06, v + 0.03), f"{v:.2f}", ha="center", va="bottom", fontsize=7.0, bbox={"fc": "white", "alpha": 0.82, "pad": 0.5, "ec": "none"}, zorder=6)
+        ax2.text(bar.get_x() + bar.get_width() / 2, min(1.06, v + 0.03), f"{v:.2f}", ha="center", va="bottom", fontsize=6.8, bbox={"fc": "white", "alpha": 0.82, "pad": 0.4, "ec": "none"}, zorder=6)
     ax2.set_xticks(x2)
-    ax2.set_xticklabels([n for _, n, _ in c_arms], fontsize=7.9)
+    ax2.set_xticklabels([n for _, n, _ in c_arms], fontsize=7.7)
     ax2.set_ylabel("Pass Rate (mean ± 95% CI)")
     ax2.set_ylim(0.0, 1.18)
-    ax2.set_title(f"B. Scenic + VerifAI CartPole (205k Steps, {len(cp_seeds)} Paired Seeds)\nTROC+30% VF-CE vs TROC-Uniform: +21.7% mean (p=0.037)")
-    ax2.legend(loc="upper left", fontsize=7.8, frameon=True, ncol=1)
+    ax2.set_title(f"B. Scenic + VerifAI CartPole ({len(cp_seeds)} Seeds)\nTROC+30% CE > TROC-Unif (+21.7%, p=0.037)")
+    ax2.legend(loc="upper left", fontsize=7.4, frameon=True)
+
+    # Panel C: Scenic + VerifAI Robosuite MuJoCo Lift (250k steps, 4 fresh seeds, Ethan's PR)
+    if ax3 is not None:
+        rs_by = {(r["arm"], int(r["seed"])): r for r in rs_rows}
+        rs_seeds = sorted({int(r["seed"]) for r in rs_rows})
+        r_arms = [
+            ("DR", "PPO DR", "#636363"),
+            ("troc_q_uniform", "TROC-Q\nUniform", "#0b6e4f"),
+            ("troc_q_verifai_mix_ce", "TROC-Q +\n30% VF-CE", "#6a3d9a"),
+        ]
+        x3 = np.arange(len(r_arms))
+        w3 = 0.26
+        r_rand = [np.mean([float(rs_by[(a, s)]["random/success"]) for s in rs_seeds]) for a, _, _ in r_arms]
+        er_rand = [ci95([float(rs_by[(a, s)]["random/success"]) for s in rs_seeds]) for a, _, _ in r_arms]
+        r_hard = [np.mean([float(rs_by[(a, s)]["hard/success"]) for s in rs_seeds]) for a, _, _ in r_arms]
+        er_hard = [ci95([float(rs_by[(a, s)]["hard/success"]) for s in rs_seeds]) for a, _, _ in r_arms]
+        r_live = [np.mean([1.0 - float(rs_by[(a, s)]["live_vf_fail_rate"]) for s in rs_seeds]) for a, _, _ in r_arms]
+        er_live = [ci95([1.0 - float(rs_by[(a, s)]["live_vf_fail_rate"]) for s in rs_seeds]) for a, _, _ in r_arms]
+
+        q1 = ax3.bar(x3 - w3, r_rand, w3, yerr=er_rand, capsize=2.6, color=[c for _, _, c in r_arms], edgecolor="black", lw=0.7, label="In-Domain Rand Lift")
+        ax3.bar(x3, r_hard, w3, yerr=er_hard, capsize=2.6, color=[c for _, _, c in r_arms], alpha=0.65, hatch="..", edgecolor="black", lw=0.7, label="OOD Hard-Corner Lift")
+        q3 = ax3.bar(x3 + w3, r_live, w3, yerr=er_live, capsize=2.6, color=[c for _, _, c in r_arms], alpha=0.35, hatch="///", edgecolor="black", lw=0.7, label="Live VerifAI-CE Pass")
+        for bar, v in zip(q1, r_rand):
+            ax3.text(bar.get_x() + bar.get_width() / 2, min(1.06, v + 0.03), f"{v:.2f}", ha="center", va="bottom", fontsize=7.4, fontweight="bold", bbox={"fc": "white", "alpha": 0.82, "pad": 0.4, "ec": "none"}, zorder=6)
+        for bar, v in zip(q3, r_live):
+            ax3.text(bar.get_x() + bar.get_width() / 2, min(1.06, v + 0.03), f"{v:.2f}", ha="center", va="bottom", fontsize=7.2, bbox={"fc": "white", "alpha": 0.82, "pad": 0.4, "ec": "none"}, zorder=6)
+        ax3.set_xticks(x3)
+        ax3.set_xticklabels([n for _, n, _ in r_arms], fontsize=8.0)
+        ax3.set_ylabel("Lift / Pass Rate (mean ± 95% CI)")
+        ax3.set_ylim(0.0, 1.18)
+        ax3.set_title("C. Robosuite Scenic+VerifAI (250k, 4 Seeds)\n30% CE: 0.75 rand (3.8x lower std), 0.63 VF-pass")
+        ax3.legend(loc="upper left", fontsize=7.2, frameon=True)
 
     fig.tight_layout()
     out = ART_DIR / "fig4_verifai_analysis.png"

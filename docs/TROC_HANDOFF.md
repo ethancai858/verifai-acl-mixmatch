@@ -22,7 +22,7 @@ Use this document to resume the **TROC (Trust-Region Off-Policy Consolidation)**
 | Benchmark | Scenic used? | VerifAI used? | Exact files |
 |---|---|---|---|
 | **ACL27 Discrete (FrozenLake, CartPole, Pendulum, Acrobot, LunarLander)** | **Yes** (`acl_bench/envs/*.scenic` with `VerifaiRange`) | **Yes** (frozen `verifai` exam suites + `troc/scripts/verifai_scenic_control.py` live training/falsification) | `acl_bench/envs/*.scenic`, `troc/scripts/verifai_scenic_control.py` |
-| **Robosuite MuJoCo Lift (Ethan's Scenic PR)** | **Yes** (`model scenic.simulators.robosuite.model`, `RobosuiteSimulator`) | **Yes** in `robosuite_lift_verifai.scenic` (`VerifaiRange`) + `verifai_scenic_robosuite.py` (smoke-tested end-to-end; ready for full 250k sweep) | `troc/scenic/robosuite_lift_var.scenic`, `troc/scenic/robosuite_lift_verifai.scenic`, `troc/scripts/eval_free_twinq_robosuite.py`, `troc/scripts/verifai_scenic_robosuite.py` |
+| **Robosuite MuJoCo Lift (Ethan's Scenic PR)** | **Yes** (`model scenic.simulators.robosuite.model`, `RobosuiteSimulator`) | **Yes** (`robosuite_lift_verifai.scenic` + `verifai_scenic_robosuite.py`, full 250k 4-seed sweep completed) | `troc/scenic/robosuite_lift_var.scenic`, `troc/scenic/robosuite_lift_verifai.scenic`, `troc/scripts/eval_free_twinq_robosuite.py`, `troc/scripts/verifai_scenic_robosuite.py` |
 | **MetaDrive Safe Highway (boundary condition)** | **Yes** (`metadrive_safe_highway.scenic`, `scenic.simulators.metadrive`) | No | `troc/scenic/metadrive_safe_highway.scenic`, `troc/scripts/eval_free_twinq_metadrive.py` |
 | **LLM RLVR Countdown** | No (pure text/arithmetic prompts) | **Yes** in `verifai_llm_rlvr.py` (`FeatureSampler`: Halton, CE-fail, CE-ZPD, plus post-training CE falsification audit) | `troc/scripts/llm_r1zero_countdown.py`, `troc/scripts/verifai_llm_rlvr.py` |
 | **LLM RLVR GraphPlan** | No (pure text graph shortest-path prompts) | No | `troc/scripts/llm_r1zero_graphplan.py` |
@@ -72,7 +72,22 @@ Key takeaways on Scenic physical parameter spaces:
 - Across all 12 paired seeds, pairing TROC with 70% uniform + 30% VerifAI-CE (`troc_verifai_mix_ce`) significantly outperforms `troc_uniform` on `exam_mean` (**`0.7921` vs `0.6507`**, `+21.7%`, 9/12 seeds, **`p = 0.0372`**), raises `exam_random` to `0.920` (`+14.4%`, `p = 0.051`) and `exam_verifai` to `0.535` (`+59.3%`), and cuts `live_vf_fail` by `-33.2%` (`0.199` vs `0.298`, `p = 0.057`). Against `ppo_dr`, it wins 11/12 seeds on `exam_mean` (`+129.1%`, `p = 0.00139`) and lowers live adversarial failure rate by `-45.4 pp` (`p = 0.00141`).
 - **Diagnostic revelation from live VerifAI-CE falsification:** On `ppo_dr`, VerifAI finds failures across ordinary initial conditions (`mean init_range ~ 0.20`). On `troc_*`, VerifAI must push to the extreme physical corner (`init_range ~ 0.26` out of max `0.30`) to trigger failures.
 
-### 4.2 VerifAI on LLM RLVR Countdown
+### 4.2 Scenic + VerifAI on Robosuite MuJoCo Lift
+
+Data: `troc/results/results_robosuite_verifai_250k.csv` (4 fresh paired seeds `301-304`, 250,000 steps, Ethan's Scenic Robosuite PR + native 6D `VerifaiRange` + 40-iter live VerifAI-CE falsification audit).
+
+| Arm | In-Domain Random Lift (std) | OOD Hard-Corner Lift | Live VerifAI-CE Fail Rate | Mean Counterexample Radius / Friction |
+|---|---:|---:|---:|---:|
+| `DR` (PPO on Scenic `VerifaiRange`) | `0.044` (`0.087`) | `0.025` | `0.950` | `0.063` / `0.893` |
+| `troc_q_uniform` (`TROC-Q` on uniform Scenic) | `0.663` (`0.279`, `p=0.018` vs DR) | **`0.669`** (`p=0.005` vs DR) | `0.450` (`p=0.043` vs DR) | `0.078` / `0.815` |
+| `troc_q_verifai_mix_ce` (70% Unif + 30% VF-CE + `TROC-Q`) | **`0.750`** (`0.074`, `p=0.00079` vs DR) | `0.538` (`p=0.023` vs DR) | **`0.369`** (`p=0.012` vs DR) | `0.070` / `0.764` |
+
+Key takeaways on 7-DoF continuous manipulation:
+- Across all 12 paired Robosuite seeds now completed (`101-104`, `201-204`, `301-304`), `TROC-Q` (`troc_q_uniform` / `free_twinq_ppo_v3`) beats PPO `DR` on **12/12 seeds on hard lift**.
+- Inside the declared 6D `VerifaiRange` box, `troc_q_verifai_mix_ce` raises in-domain random lift (`0.750` vs `0.663`) and cuts seed std 3.8x (`0.074` vs `0.279`). It beats or ties `troc_q_uniform` on live VerifAI-CE adversarial failure rate on 4/4 seeds (`3W/1T/0L`, `0.369` vs `0.450`, `-18.1%`, `p = 0.205`) and pushes remaining failures toward lower friction (`0.764` vs `0.893` for `DR`).
+- Outside the declared `VerifaiRange` box (`hard_mode=1` OOD corner eval), `troc_q_uniform` scored higher (`0.669` vs `0.538`, `p = 0.329`), confirming that VerifAI-CE optimizes inside its declared parameter bounds rather than extrapolating out of bounds.
+
+### 4.3 VerifAI on LLM RLVR Countdown
 
 Data: `troc/results/results_verifai_llm_rlvr_4seed.csv` (4 seeds, 1,600 groups x 8 completions).
 
@@ -118,6 +133,5 @@ Honest reviewer audit: current results are strong workshop / preliminary evidenc
    Track both **`pass@1`** and **`pass@8` / `pass@16` / token entropy** over training. If `TROC-V` matches or beats RePO/ExGRPO on `pass@1` while keeping higher `pass@k` and needing zero behavior log-probs, that is a clear NeurIPS main-conference contribution.
 2. **Priority 2 (If keeping continuous robotics as a core claim):**
    - Run **SAC** and **TD3** baselines on `robosuite_lift_var.scenic` (250k steps, same 8 seeds) alongside PPO DR and `TROC-Q` (`free_twinq_ppo_v3`), so reviewers cannot ask "why not just use SAC?"
-   - Optionally launch the already smoke-tested Scenic + VerifAI Robosuite script (`troc/scripts/verifai_scenic_robosuite.py`, 250k steps, 4 seeds) to evaluate whether VerifAI counterexample mining improves worst-case lift failures.
 3. **Priority 3 (Theory / unification tightening):**
    - Derive a clean 1-page monotonic-improvement / drift-bound proposition showing why an ephemeral moving snapshot $\pi_{\text{snap}}$ with exact KL cap $\delta_{\text{KL}}$ bounds off-policy consolidation error per phase without imposing the permanent conservatism of a fixed $\pi_{\text{ref}}$ penalty.

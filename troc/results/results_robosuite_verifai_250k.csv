@@ -1,0 +1,13 @@
+env,arm,seed,steps,random/success,random/return,hard/success,hard/return,live_vf_fail_rate,cex_size,cex_radius,cex_dens,cex_fric,wins,qpi_steps,elapsed
+robosuite_scenic_verifai,DR,302,249856,0.0,42.01,0.0,37.52,0.925,0.0461,0.0727,1258.1,0.825,113,0,1319.97
+robosuite_scenic_verifai,DR,301,249856,0.0,48.11,0.0,43.99,1.0,0.0445,0.064,2006.6,0.852,210,0,1339.3
+robosuite_scenic_verifai,troc_q_verifai_mix_ce,301,249856,0.75,90.1,0.175,59.17,0.475,0.0446,0.0608,2079.8,0.871,480,3808,1477.78
+robosuite_scenic_verifai,troc_q_uniform,301,249856,0.525,79.76,0.6,77.96,0.5,0.0438,0.0737,1886.4,0.861,700,3808,1486.86
+robosuite_scenic_verifai,troc_q_uniform,302,249856,0.35,74.07,0.425,70.62,0.775,0.0461,0.0829,1201.1,0.669,347,3808,1257.89
+robosuite_scenic_verifai,troc_q_verifai_mix_ce,302,249856,0.65,78.47,0.525,63.95,0.55,0.0439,0.068,979.4,0.791,582,3808,1254.64
+robosuite_scenic_verifai,DR,303,249856,0.175,52.41,0.1,39.13,0.875,0.0406,0.0488,1493.1,0.781,333,0,1132.34
+robosuite_scenic_verifai,troc_q_uniform,303,249856,0.8,99.58,0.925,103.44,0.4,0.0453,0.0759,1579.0,0.835,834,3808,1246.79
+robosuite_scenic_verifai,DR,304,249856,0.0,48.45,0.0,46.71,1.0,0.0417,0.0676,1170.6,1.112,49,0,1129.51
+robosuite_scenic_verifai,troc_q_verifai_mix_ce,303,249856,0.775,97.1,0.75,89.97,0.325,0.0431,0.0666,1427.3,0.667,680,3808,1250.03
+robosuite_scenic_verifai,troc_q_uniform,304,249856,0.975,110.81,0.725,89.64,0.125,0.0398,0.0776,1383.2,0.895,811,3808,1251.13
+robosuite_scenic_verifai,troc_q_verifai_mix_ce,304,249856,0.825,96.81,0.7,90.52,0.125,0.0415,0.0825,972.2,0.728,767,3808,1205.13
